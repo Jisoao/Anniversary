@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Our Days">
+<meta name="theme-color" content="#f3f7fb">
+<title>Our Days</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Lato:wght@300;400&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/exifr/dist/lite.umd.js"></script>
+<style>
+:root{--bg:#f3f7fb;--card:#fff;--blue:#4a7fb5;--deep:#2b4c7e;--soft:#dce9f6;--text:#1f2c3d;--muted:#6b7f95;--line:rgba(43,76,126,.12)}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--text);font-family:'Lato',sans-serif;font-weight:300;padding-bottom:calc(110px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:10;background:rgba(243,247,251,.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);padding:calc(env(safe-area-inset-top) + 12px) 16px 12px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between}
+h1{font-family:'DM Serif Display',serif;font-weight:400;font-size:1.45rem;color:var(--deep)}
+.small{font-size:.7rem;letter-spacing:.2em;text-transform:uppercase;color:var(--blue)}
+.nav{display:flex;gap:8px}
+.nav button{background:var(--soft);border:0;color:var(--deep);width:38px;height:38px;border-radius:50%;font-size:1.1rem}
+main{max-width:640px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 8px 30px rgba(43,76,126,.06)}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center;margin-top:10px}
+.dl{font-size:.6rem;letter-spacing:.1em;color:var(--muted);padding-bottom:2px}
+.d{aspect-ratio:1;border:0;border-radius:50%;background:none;font:inherit;font-size:.85rem;color:var(--muted)}
+.d.has{background:var(--blue);color:#fff;font-weight:400}
+.d.today{outline:2px solid var(--soft);outline-offset:1px}
+.d.has.today{outline-color:var(--blue)}
+.day-head{display:flex;justify-content:space-between;align-items:baseline;margin:26px 2px 8px}
+.day-head h3{font-family:'DM Serif Display',serif;font-weight:400;font-size:1.15rem;color:var(--deep)}
+.day-head span{font-size:.7rem;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:3px}
+.tile{position:relative;aspect-ratio:1;width:100%;object-fit:cover;border-radius:8px;background:var(--soft);display:block;overflow:hidden}
+.tile video{width:100%;height:100%;object-fit:cover}
+.tile.vid span{position:absolute;right:6px;bottom:6px;color:#fff;font-size:.8rem;text-shadow:0 1px 4px rgba(0,0,0,.5)}
+.empty{text-align:center;color:var(--muted);padding:40px 20px;line-height:1.8;font-size:.9rem}
+.fab{position:fixed;right:20px;bottom:calc(20px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:50%;background:var(--blue);color:#fff;display:flex;align-items:center;justify-content:center;font-size:1.8rem;box-shadow:0 10px 28px rgba(43,76,126,.35);cursor:pointer}
+.fab input{display:none}
+.overlay{position:fixed;inset:0;background:rgba(20,35,55,.5);z-index:50;display:none;align-items:flex-end;justify-content:center}
+.overlay.open{display:flex}
+.sheet{background:var(--card);width:100%;max-width:640px;border-radius:20px 20px 0 0;padding:24px 20px calc(24px + env(safe-area-inset-bottom))}
+.sheet h2{font-family:'DM Serif Display',serif;font-weight:400;color:var(--deep);margin-bottom:6px}
+.sheet p{color:var(--muted);font-size:.85rem;line-height:1.7;margin-bottom:14px}
+.sheet input[type=date]{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit;margin-bottom:14px;background:var(--bg)}
+.row{display:flex;gap:10px}
+.btn{flex:1;padding:13px;border-radius:12px;border:0;font:inherit;font-size:.85rem;letter-spacing:.05em}
+.btn.main{background:var(--blue);color:#fff}
+.btn.ghost{background:var(--soft);color:var(--deep)}
+.btn:disabled{opacity:.6}
+#lb{background:rgba(10,18,30,.95);align-items:center}
+#lb .media{max-width:100%;max-height:82vh;border-radius:6px}
+.lb-top{position:absolute;top:calc(env(safe-area-inset-top) + 12px);left:16px;right:16px;display:flex;justify-content:space-between}
+.lb-top button{background:rgba(255,255,255,.15);color:#fff;border:0;border-radius:20px;padding:9px 16px;font:inherit;font-size:.8rem}
+</style>
+</head>
+<body>
+
+<header>
+  <div><p class="small">Our Days</p><h1 id="title"></h1></div>
+  <div class="nav"><button id="prev">‹</button><button id="next">›</button></div>
+</header>
+
+<main>
+  <div class="card">
+    <div class="cal" id="cal"></div>
+  </div>
+  <div id="gallery"></div>
+</main>
+
+<label class="fab">+<input type="file" id="file" accept="image/*,video/*" multiple></label>
+
+<div class="overlay" id="importSheet">
+  <div class="sheet">
+    <h2>Add to Our Days</h2>
+    <p id="pcount"></p>
+    <p>Photos use the date they were taken. To put all of them on one day instead (for old photos), pick it here. Otherwise leave it empty.</p>
+    <input type="date" id="override">
+    <p id="status" style="min-height:1.2em"></p>
+    <div class="row">
+      <button class="btn ghost" id="cancel">Cancel</button>
+      <button class="btn main" id="save">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="lb">
+  <div class="lb-top"><button id="lbDel">Delete</button><button id="lbClose">Close</button></div>
+  <div id="lbMedia"></div>
+</div>
+
+<script>
+// ── storage (IndexedDB) ──
+let db;
+const openDB=()=>new Promise((res,rej)=>{
+  const r=indexedDB.open('ourdays',1);
+  r.onupgradeneeded=()=>r.result.createObjectStore('photos',{keyPath:'id'});
+  r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);
+});
+const store=m=>db.transaction('photos',m).objectStore('photos');
+const wrap=r=>new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+const putItem=i=>wrap(store('readwrite').put(i));
+const delItem=id=>wrap(store('readwrite').delete(id));
+const allItems=()=>wrap(store('readonly').getAll());
+
+// ── helpers ──
+const $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,'0');
+const key=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const MN=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+let items=[],urls=[],pending=[],openId=null,lbUrl=null;
+let view=new Date();view=new Date(view.getFullYear(),view.getMonth(),1);
+const mk=b=>{const u=URL.createObjectURL(b);urls.push(u);return u};
+
+// ── image processing ──
+function resize(file,max,q){
+  return new Promise((res,rej)=>{
+    const u=URL.createObjectURL(file),img=new Image();
+    img.onload=()=>{
+      const s=Math.min(1,max/Math.max(img.width,img.height));
+      const c=document.createElement('canvas');
+      c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);
+      c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+      URL.revokeObjectURL(u);
+      c.toBlob(b=>b?res(b):rej(),'image/jpeg',q);
+    };
+    img.onerror=()=>{URL.revokeObjectURL(u);rej()};
+    img.src=u;
+  });
+}
+async function photoDate(f){
+  try{
+    if(f.type.startsWith('image/')){
+      const e=await exifr.parse(f,['DateTimeOriginal']);
+      if(e&&e.DateTimeOriginal)return new Date(e.DateTimeOriginal);
+    }
+  }catch(e){}
+  return new Date(f.lastModified);
+}
+
+// ── render ──
+async function refresh(){items=await allItems();render()}
+function render(){
+  urls.forEach(URL.revokeObjectURL);urls=[];
+  const y=view.getFullYear(),m=view.getMonth(),prefix=`${y}-${pad(m+1)}-`;
+  $('title').textContent=`${MN[m]} ${y}`;
+  const byDay={};
+  items.filter(i=>i.date.startsWith(prefix)).forEach(i=>(byDay[i.date]=byDay[i.date]||[]).push(i));
+
+  const first=new Date(y,m,1).getDay(),total=new Date(y,m+1,0).getDate(),today=key(new Date());
+  let h=['S','M','T','W','T','F','S'].map(d=>`<span class="dl">${d}</span>`).join('');
+  h+='<span></span>'.repeat(first);
+  for(let d=1;d<=total;d++){
+    const k=prefix+pad(d);
+    h+=`<button class="d${byDay[k]?' has':''}${k===today?' today':''}" data-k="${k}">${d}</button>`;
+  }
+  $('cal').innerHTML=h;
+
+  const days=Object.keys(byDay).sort();
+  if(!days.length){
+    $('gallery').innerHTML=`<div class="empty">No memories in ${MN[m]} yet.<br>Tap + to add some 🤍</div>`;
+    return;
+  }
+  $('gallery').innerHTML=days.map(k=>{
+    const dt=new Date(k+'T12:00:00'),list=byDay[k].sort((a,b)=>a.added-b.added);
+    const tiles=list.map(i=>i.type==='video'
+      ?`<div class="tile vid" data-id="${i.id}"><video src="${mk(i.blob)}#t=0.1" preload="metadata" muted playsinline></video><span>▶</span></div>`
+      :`<img class="tile" loading="lazy" data-id="${i.id}" src="${mk(i.thumb||i.blob)}">`).join('');
+    return `<div id="day-${k}"><div class="day-head"><h3>${DN[dt.getDay()]}, ${MN[dt.getMonth()]} ${dt.getDate()}</h3><span>${list.length} item${list.length>1?'s':''}</span></div><div class="grid">${tiles}</div></div>`;
+  }).join('');
+}
+
+// ── interactions ──
+$('prev').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()-1,1);render()};
+$('next').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);render()};
+$('cal').onclick=e=>{
+  const k=e.target.dataset&&e.target.dataset.k;
+  const el=k&&$('day-'+k);
+  if(el)el.scrollIntoView({behavior:'smooth',block:'start'});
+};
+$('gallery').onclick=e=>{
+  const t=e.target.closest('[data-id]');
+  if(t)openLB(t.dataset.id);
+};
+function openLB(id){
+  const i=items.find(x=>x.id===id);if(!i)return;
+  openId=id;lbUrl=URL.createObjectURL(i.blob);
+  $('lbMedia').innerHTML=i.type==='video'
+    ?`<video class="media" src="${lbUrl}" controls autoplay playsinline></video>`
+    :`<img class="media" src="${lbUrl}">`;
+  $('lb').classList.add('open');
+}
+function closeLB(){
+  $('lb').classList.remove('open');$('lbMedia').innerHTML='';
+  if(lbUrl)URL.revokeObjectURL(lbUrl);lbUrl=null;openId=null;
+}
+$('lbClose').onclick=closeLB;
+$('lbDel').onclick=async()=>{
+  if(openId&&confirm('Delete this memory?')){await delItem(openId);closeLB();refresh()}
+};
+
+// ── upload ──
+$('file').onchange=e=>{
+  pending=[...e.target.files];e.target.value='';
+  if(!pending.length)return;
+  $('pcount').textContent=`${pending.length} item${pending.length>1?'s':''} selected`;
+  $('override').value='';$('status').textContent='';
+  $('importSheet').classList.add('open');
+};
+$('cancel').onclick=()=>{pending=[];$('importSheet').classList.remove('open')};
+$('save').onclick=async()=>{
+  const ov=$('override').value;let n=0,lastDate=null;
+  $('save').disabled=true;
+  for(const f of pending){
+    $('status').textContent=`Saving ${++n} of ${pending.length}…`;
+    try{
+      const vid=f.type.startsWith('video/');
+      const d=ov?new Date(ov+'T12:00:00'):await photoDate(f);
+      const item={id:Date.now()+'-'+Math.random().toString(36).slice(2),date:key(d),type:vid?'video':'image',name:f.name,added:Date.now()+n};
+      if(vid){item.blob=f}
+      else{
+        try{item.blob=await resize(f,2000,.85);item.thumb=await resize(f,400,.8)}
+        catch(e){item.blob=f;item.thumb=f}
+      }
+      await putItem(item);lastDate=d;
+    }catch(err){console.error(err)}
+  }
+  if(lastDate)view=new Date(lastDate.getFullYear(),lastDate.getMonth(),1);
+  pending=[];$('save').disabled=false;
+  $('importSheet').classList.remove('open');
+  refresh();
+};
+
+// ── start ──
+(async()=>{
+  db=await openDB();
+  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+  refresh();
+})();
+</script>
+</body>
+</html>
