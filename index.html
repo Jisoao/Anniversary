@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-title" content="Our Days">
 <meta name="theme-color" content="#f3f7fb">
 <title>Our Days</title>
-<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Lato:wght@300;400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=DM+Serif+Display:ital@0;1&family=Lato:wght@300;400&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/exifr/dist/lite.umd.js"></script>
 <style>
 :root{--bg:#f3f7fb;--card:#fff;--blue:#4a7fb5;--deep:#2b4c7e;--soft:#dce9f6;--text:#1f2c3d;--muted:#6b7f95;--line:rgba(43,76,126,.12)}
@@ -24,26 +24,34 @@ main{max-width:640px;margin:0 auto;padding:16px}
 .dl{font-size:.6rem;letter-spacing:.1em;color:var(--muted);padding-bottom:2px}
 .d{aspect-ratio:1;border:0;border-radius:50%;background:none;font:inherit;font-size:.85rem;color:var(--muted)}
 .d.has{background:var(--blue);color:#fff;font-weight:400}
+.d.note{background:var(--soft);color:var(--deep);font-weight:400}
 .d.today{outline:2px solid var(--soft);outline-offset:1px}
 .d.has.today{outline-color:var(--blue)}
+.legend{display:flex;gap:16px;justify-content:center;margin-top:12px;font-size:.65rem;color:var(--muted)}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
 .day-head{display:flex;justify-content:space-between;align-items:baseline;margin:26px 2px 8px}
 .day-head h3{font-family:'DM Serif Display',serif;font-weight:400;font-size:1.15rem;color:var(--deep)}
 .day-head span{font-size:.7rem;color:var(--muted)}
+.note-box{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--blue);border-radius:12px;padding:14px 16px;margin:4px 0 10px}
+.note-box p{font-family:'Cormorant Garamond',serif;font-size:1.1rem;line-height:1.8;white-space:pre-wrap;color:var(--text)}
+.edit{background:none;border:0;color:var(--blue);font:inherit;font-size:.7rem;letter-spacing:.12em;text-transform:uppercase;margin-top:6px;padding:4px 0}
+.edit.add{margin:0 0 8px}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:3px}
 .tile{position:relative;aspect-ratio:1;width:100%;object-fit:cover;border-radius:8px;background:var(--soft);display:block;overflow:hidden}
 .tile video{width:100%;height:100%;object-fit:cover}
 .tile.vid span{position:absolute;right:6px;bottom:6px;color:#fff;font-size:.8rem;text-shadow:0 1px 4px rgba(0,0,0,.5)}
 .empty{text-align:center;color:var(--muted);padding:40px 20px;line-height:1.8;font-size:.9rem}
-.fab{position:fixed;right:20px;bottom:calc(20px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:50%;background:var(--blue);color:#fff;display:flex;align-items:center;justify-content:center;font-size:1.8rem;box-shadow:0 10px 28px rgba(43,76,126,.35);cursor:pointer}
-.fab input{display:none}
+.fab{position:fixed;right:20px;bottom:calc(20px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:50%;border:0;background:var(--blue);color:#fff;font-size:1.8rem;box-shadow:0 10px 28px rgba(43,76,126,.35)}
 .overlay{position:fixed;inset:0;background:rgba(20,35,55,.5);z-index:50;display:none;align-items:flex-end;justify-content:center}
 .overlay.open{display:flex}
-.sheet{background:var(--card);width:100%;max-width:640px;border-radius:20px 20px 0 0;padding:24px 20px calc(24px + env(safe-area-inset-bottom))}
-.sheet h2{font-family:'DM Serif Display',serif;font-weight:400;color:var(--deep);margin-bottom:6px}
-.sheet p{color:var(--muted);font-size:.85rem;line-height:1.7;margin-bottom:14px}
-.sheet input[type=date]{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit;margin-bottom:14px;background:var(--bg)}
-.row{display:flex;gap:10px}
-.btn{flex:1;padding:13px;border-radius:12px;border:0;font:inherit;font-size:.85rem;letter-spacing:.05em}
+.sheet{background:var(--card);width:100%;max-width:640px;max-height:92vh;overflow-y:auto;border-radius:20px 20px 0 0;padding:24px 20px calc(24px + env(safe-area-inset-bottom))}
+.sheet h2{font-family:'DM Serif Display',serif;font-weight:400;color:var(--deep);margin-bottom:14px}
+.lbl{display:block;font-size:.7rem;letter-spacing:.15em;text-transform:uppercase;color:var(--blue);margin:14px 0 6px}
+.hint{color:var(--muted);font-size:.78rem;line-height:1.6;margin-top:6px}
+.sheet input[type=date],.sheet textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:16px;background:var(--bg);color:var(--text)}
+.sheet textarea{resize:none;line-height:1.6}
+.row{display:flex;gap:10px;margin-top:16px}
+.btn{flex:1;padding:13px;border-radius:12px;border:0;font:inherit;font-size:.85rem;letter-spacing:.05em;text-align:center;display:block}
 .btn.main{background:var(--blue);color:#fff}
 .btn.ghost{background:var(--soft);color:var(--deep)}
 .btn:disabled{opacity:.6}
@@ -63,19 +71,32 @@ main{max-width:640px;margin:0 auto;padding:16px}
 <main>
   <div class="card">
     <div class="cal" id="cal"></div>
+    <div class="legend"><span><i style="background:var(--blue)"></i>Photos</span><span><i style="background:var(--soft)"></i>Note only</span></div>
   </div>
   <div id="gallery"></div>
 </main>
 
-<label class="fab">+<input type="file" id="file" accept="image/*,video/*" multiple></label>
+<button class="fab" id="fab">+</button>
 
-<div class="overlay" id="importSheet">
+<div class="overlay" id="sheetWrap">
   <div class="sheet">
-    <h2>Add to Our Days</h2>
-    <p id="pcount"></p>
-    <p>Photos use the date they were taken. To put all of them on one day instead (for old photos), pick it here. Otherwise leave it empty.</p>
-    <input type="date" id="override">
-    <p id="status" style="min-height:1.2em"></p>
+    <h2 id="sheetTitle">New memory</h2>
+
+    <div id="photoPart">
+      <label class="btn ghost">📷 Choose photos or videos
+        <input type="file" id="file" accept="image/*,video/*" multiple style="display:none">
+      </label>
+      <p class="hint" id="pcount"></p>
+    </div>
+
+    <label class="lbl">Date</label>
+    <input type="date" id="dateIn">
+    <p class="hint" id="dateHint"></p>
+
+    <label class="lbl">What happened that day?</label>
+    <textarea id="noteIn" rows="6" maxlength="2000" placeholder="Write about the day, how it felt, what you appreciated…"></textarea>
+
+    <p class="hint" id="status"></p>
     <div class="row">
       <button class="btn ghost" id="cancel">Cancel</button>
       <button class="btn main" id="save">Save</button>
@@ -89,26 +110,35 @@ main{max-width:640px;margin:0 auto;padding:16px}
 </div>
 
 <script>
-// ── storage (IndexedDB) ──
+// ── storage (IndexedDB, now version 2 with a "notes" store) ──
 let db;
 const openDB=()=>new Promise((res,rej)=>{
-  const r=indexedDB.open('ourdays',1);
-  r.onupgradeneeded=()=>r.result.createObjectStore('photos',{keyPath:'id'});
+  const r=indexedDB.open('ourdays',2);
+  r.onupgradeneeded=()=>{
+    const d=r.result;
+    if(!d.objectStoreNames.contains('photos'))d.createObjectStore('photos',{keyPath:'id'});
+    if(!d.objectStoreNames.contains('notes'))d.createObjectStore('notes',{keyPath:'date'});
+  };
   r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);
 });
-const store=m=>db.transaction('photos',m).objectStore('photos');
+const store=(n,m)=>db.transaction(n,m).objectStore(n);
 const wrap=r=>new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
-const putItem=i=>wrap(store('readwrite').put(i));
-const delItem=id=>wrap(store('readwrite').delete(id));
-const allItems=()=>wrap(store('readonly').getAll());
+const putItem=i=>wrap(store('photos','readwrite').put(i));
+const delItem=id=>wrap(store('photos','readwrite').delete(id));
+const allItems=()=>wrap(store('photos','readonly').getAll());
+const putNote=n=>wrap(store('notes','readwrite').put(n));
+const delNote=d=>wrap(store('notes','readwrite').delete(d));
+const allNotes=()=>wrap(store('notes','readonly').getAll());
 
 // ── helpers ──
 const $=id=>document.getElementById(id);
 const pad=n=>String(n).padStart(2,'0');
 const key=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pretty=k=>new Date(k+'T12:00:00').toLocaleDateString(undefined,{month:'long',day:'numeric'});
 const MN=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-let items=[],urls=[],pending=[],openId=null,lbUrl=null;
+let items=[],notes={},urls=[],pending=[],openId=null,lbUrl=null,editDate=null;
 let view=new Date();view=new Date(view.getFullYear(),view.getMonth(),1);
 const mk=b=>{const u=URL.createObjectURL(b);urls.push(u);return u};
 
@@ -139,38 +169,49 @@ async function photoDate(f){
 }
 
 // ── render ──
-async function refresh(){items=await allItems();render()}
+async function refresh(){
+  items=await allItems();
+  notes={};(await allNotes()).forEach(n=>notes[n.date]=n.text);
+  render();
+}
 function render(){
   urls.forEach(URL.revokeObjectURL);urls=[];
   const y=view.getFullYear(),m=view.getMonth(),prefix=`${y}-${pad(m+1)}-`;
   $('title').textContent=`${MN[m]} ${y}`;
+
   const byDay={};
   items.filter(i=>i.date.startsWith(prefix)).forEach(i=>(byDay[i.date]=byDay[i.date]||[]).push(i));
+  Object.keys(notes).filter(k=>k.startsWith(prefix)).forEach(k=>{byDay[k]=byDay[k]||[]});
 
   const first=new Date(y,m,1).getDay(),total=new Date(y,m+1,0).getDate(),today=key(new Date());
   let h=['S','M','T','W','T','F','S'].map(d=>`<span class="dl">${d}</span>`).join('');
   h+='<span></span>'.repeat(first);
   for(let d=1;d<=total;d++){
     const k=prefix+pad(d);
-    h+=`<button class="d${byDay[k]?' has':''}${k===today?' today':''}" data-k="${k}">${d}</button>`;
+    const cls=byDay[k]&&byDay[k].length?' has':(notes[k]?' note':'');
+    h+=`<button class="d${cls}${k===today?' today':''}" data-k="${k}">${d}</button>`;
   }
   $('cal').innerHTML=h;
 
   const days=Object.keys(byDay).sort();
   if(!days.length){
-    $('gallery').innerHTML=`<div class="empty">No memories in ${MN[m]} yet.<br>Tap + to add some 🤍</div>`;
+    $('gallery').innerHTML=`<div class="empty">No memories in ${MN[m]} yet.<br>Tap + to add a photo or write a note 🤍</div>`;
     return;
   }
   $('gallery').innerHTML=days.map(k=>{
     const dt=new Date(k+'T12:00:00'),list=byDay[k].sort((a,b)=>a.added-b.added);
-    const tiles=list.map(i=>i.type==='video'
+    const noteHTML=notes[k]
+      ?`<div class="note-box"><p>${esc(notes[k])}</p><button class="edit" data-edit="${k}">Edit note</button></div>`
+      :`<button class="edit add" data-edit="${k}">+ Add a note</button>`;
+    const tiles=list.length?`<div class="grid">`+list.map(i=>i.type==='video'
       ?`<div class="tile vid" data-id="${i.id}"><video src="${mk(i.blob)}#t=0.1" preload="metadata" muted playsinline></video><span>▶</span></div>`
-      :`<img class="tile" loading="lazy" data-id="${i.id}" src="${mk(i.thumb||i.blob)}">`).join('');
-    return `<div id="day-${k}"><div class="day-head"><h3>${DN[dt.getDay()]}, ${MN[dt.getMonth()]} ${dt.getDate()}</h3><span>${list.length} item${list.length>1?'s':''}</span></div><div class="grid">${tiles}</div></div>`;
+      :`<img class="tile" loading="lazy" data-id="${i.id}" src="${mk(i.thumb||i.blob)}">`).join('')+`</div>`:'';
+    const count=list.length?`<span>${list.length} item${list.length>1?'s':''}</span>`:'';
+    return `<div id="day-${k}"><div class="day-head"><h3>${DN[dt.getDay()]}, ${MN[dt.getMonth()]} ${dt.getDate()}</h3>${count}</div>${noteHTML}${tiles}</div>`;
   }).join('');
 }
 
-// ── interactions ──
+// ── navigation / calendar / gallery taps ──
 $('prev').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()-1,1);render()};
 $('next').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);render()};
 $('cal').onclick=e=>{
@@ -179,9 +220,13 @@ $('cal').onclick=e=>{
   if(el)el.scrollIntoView({behavior:'smooth',block:'start'});
 };
 $('gallery').onclick=e=>{
+  const ed=e.target.closest('[data-edit]');
+  if(ed){openSheet({edit:ed.dataset.edit});return}
   const t=e.target.closest('[data-id]');
   if(t)openLB(t.dataset.id);
 };
+
+// ── lightbox ──
 function openLB(id){
   const i=items.find(x=>x.id===id);if(!i)return;
   openId=id;lbUrl=URL.createObjectURL(i.blob);
@@ -199,18 +244,49 @@ $('lbDel').onclick=async()=>{
   if(openId&&confirm('Delete this memory?')){await delItem(openId);closeLB();refresh()}
 };
 
-// ── upload ──
-$('file').onchange=e=>{
+// ── the + sheet (photos + note) ──
+function openSheet(o={}){
+  pending=[];editDate=o.edit||null;
+  $('noteIn').value=editDate?(notes[editDate]||''):'';
+  $('dateIn').value=editDate||'';
+  $('dateIn').disabled=!!editDate;
+  $('photoPart').style.display=editDate?'none':'block';
+  $('sheetTitle').textContent=editDate?`Note for ${pretty(editDate)}`:'New memory';
+  $('pcount').textContent='';
+  $('dateHint').textContent=editDate?'':'Leave empty to use the date your photo was taken (or today, for a note with no photo).';
+  $('status').textContent='';
+  $('save').disabled=false;
+  $('sheetWrap').classList.add('open');
+}
+function closeSheet(){$('sheetWrap').classList.remove('open');pending=[]}
+$('fab').onclick=()=>openSheet();
+$('cancel').onclick=closeSheet;
+
+$('file').onchange=async e=>{
   pending=[...e.target.files];e.target.value='';
+  $('pcount').textContent=pending.length?`${pending.length} selected`:'';
   if(!pending.length)return;
-  $('pcount').textContent=`${pending.length} item${pending.length>1?'s':''} selected`;
-  $('override').value='';$('status').textContent='';
-  $('importSheet').classList.add('open');
+  const ds=[...new Set(await Promise.all(pending.map(async f=>key(await photoDate(f)))))].sort();
+  if(ds.length===1){
+    $('dateIn').value=ds[0];
+    $('dateHint').textContent=`Taken from your photos (${pretty(ds[0])}). You can change it.`;
+  }else{
+    $('dateIn').value='';
+    $('dateHint').textContent=`These photos are from ${ds.length} different days, so each keeps its own date. Your note will go on ${pretty(ds[0])}, or pick a date above.`;
+  }
 };
-$('cancel').onclick=()=>{pending=[];$('importSheet').classList.remove('open')};
+
 $('save').onclick=async()=>{
-  const ov=$('override').value;let n=0,lastDate=null;
+  const text=$('noteIn').value.trim(),ov=$('dateIn').value;
+
+  if(editDate){
+    if(text)await putNote({date:editDate,text});else await delNote(editDate);
+    closeSheet();refresh();return;
+  }
+  if(!pending.length&&!text){$('status').textContent='Add a photo or write a note first.';return}
+
   $('save').disabled=true;
+  let n=0;const dates=[];
   for(const f of pending){
     $('status').textContent=`Saving ${++n} of ${pending.length}…`;
     try{
@@ -222,13 +298,16 @@ $('save').onclick=async()=>{
         try{item.blob=await resize(f,2000,.85);item.thumb=await resize(f,400,.8)}
         catch(e){item.blob=f;item.thumb=f}
       }
-      await putItem(item);lastDate=d;
+      await putItem(item);dates.push(item.date);
     }catch(err){console.error(err)}
   }
-  if(lastDate)view=new Date(lastDate.getFullYear(),lastDate.getMonth(),1);
-  pending=[];$('save').disabled=false;
-  $('importSheet').classList.remove('open');
-  refresh();
+  const noteDate=ov||dates.sort()[0]||key(new Date());
+  if(text){
+    const old=notes[noteDate];
+    await putNote({date:noteDate,text:old?old+'\n\n'+text:text});
+  }
+  view=new Date(+noteDate.slice(0,4),+noteDate.slice(5,7)-1,1);
+  closeSheet();refresh();
 };
 
 // ── start ──
