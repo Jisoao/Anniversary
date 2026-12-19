@@ -694,7 +694,54 @@ document.addEventListener('visibilitychange',()=>{
 })();
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').catch(()=>{});
+  let registration, updateRequested = false, controllerChanged = false;
+  const banner = document.createElement('div');
+  banner.style.cssText = 'position:fixed;bottom:calc(90px + env(safe-area-inset-bottom, 0px));left:50%;transform:translateX(-50%);width:max-content;max-width:90%;padding:12px 16px;background:#edf4fc;color:#283d55;border:1px solid #c9dced;border-radius:14px;box-shadow:0 4px 20px #0002;z-index:1000;display:none;text-align:center;font:inherit';
+  const message = document.createElement('span');
+  message.textContent = 'A new version of Our Days is ready. ';
+  const updateButton = document.createElement('button');
+  updateButton.textContent = 'Update now';
+  updateButton.style.cssText = 'background:#5489bf;color:white;border:0;border-radius:8px;padding:8px 12px;font:inherit;cursor:pointer';
+  banner.append(message, updateButton);
+  document.body.append(banner);
+  const busy = () => ['sheetWrap','lb','circleWrap','authWrap'].some(id => $(id).classList.contains('open')) ||
+    ['syncBtn','authBtn','makeCircle','joinBtn'].some(id => $(id).disabled);
+  function showUpdate() {
+    banner.style.display = !document.hidden && !busy() && (registration?.waiting || controllerChanged) ? 'block' : 'none';
+  }
+  updateButton.onclick = () => {
+    if (busy()) return;
+    if (controllerChanged) { location.reload(); return; }
+    if (registration?.waiting) {
+      updateRequested = true;
+      registration.waiting.postMessage({type:'SKIP_WAITING'});
+    }
+  };
+  let hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) { hadController = true; return; }
+    controllerChanged = true;
+    if (updateRequested && !busy() && !document.hidden) location.reload();
+    else showUpdate();
+  });
+  async function checkUpdate() {
+    if (!registration || document.hidden) return;
+    try { await registration.update(); } catch (_) {}
+    showUpdate();
+  }
+  navigator.serviceWorker.register('sw.js', {updateViaCache:'none'}).then(reg => {
+    registration = reg;
+    reg.addEventListener('updatefound', () => {
+      const worker = reg.installing;
+      worker?.addEventListener('statechange', showUpdate);
+    });
+    showUpdate();
+    checkUpdate();
+  }).catch(console.error);
+  document.addEventListener('visibilitychange', () => { showUpdate(); checkUpdate(); });
+  window.addEventListener('online', checkUpdate);
+  setInterval(checkUpdate, 60000);
+  setInterval(showUpdate, 1000);
 }
 </script>
 </body>
