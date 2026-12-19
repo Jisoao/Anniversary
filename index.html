@@ -189,6 +189,44 @@ const myName=()=>(session&&session.user&&((session.user.user_metadata&&session.u
 let session=null,circleId=null,circleCode=null,entered=false;
 let items=[],notes={},urls={},pending=[],openId=null,editDate=null;
 const cache={};
+let galleryGeneration=0, lightboxGeneration=0, galleryObserver=null;
+const driveUrls=new Set();
+function clearDriveUrls(){
+  galleryGeneration++;
+  if(galleryObserver)galleryObserver.disconnect();
+  for(const u of driveUrls)URL.revokeObjectURL(u);
+  driveUrls.clear();
+}
+async function driveImage(id){
+  const {data,error}=await sb.auth.getSession();
+  if(error||!data.session)throw new Error('Please sign in again.');
+  const r=await fetch(`${SUPABASE_URL}/functions/v1/google-drive-view`,{
+    method:'POST',headers:{Authorization:`Bearer ${data.session.access_token}`,apikey:SUPABASE_KEY,'Content-Type':'application/json'},
+    body:JSON.stringify({photo_id:id}),cache:'no-store'
+  });
+  if(!r.ok)throw new Error(`Photo unavailable (${r.status})`);
+  const b=await r.blob();
+  if(!b.type.startsWith('image/'))throw new Error('Invalid image response');
+  return URL.createObjectURL(b);
+}
+function loadDriveTiles(){
+  const generation=galleryGeneration;
+  const queue=[];let active=0;
+  const pump=()=>{
+    while(active<3&&queue.length&&generation===galleryGeneration){
+      const el=queue.shift();active++;
+      driveImage(el.dataset.id).then(u=>{
+        if(generation!==galleryGeneration||!el.isConnected){URL.revokeObjectURL(u);return}
+        driveUrls.add(u);
+        const img=new Image();img.className='tile';img.dataset.id=el.dataset.id;img.alt='Memory photo';img.src=u;
+        img.onerror=()=>{if(img.isConnected)img.replaceWith(el);el.textContent='Cannot display image · tap to retry'};
+        el.replaceWith(img);
+      }).catch(()=>{el.textContent='Photo unavailable · tap to retry'}).finally(()=>{active--;pump()});
+    }
+  };
+  galleryObserver=new IntersectionObserver(entries=>{for(const e of entries)if(e.isIntersecting){galleryObserver.unobserve(e.target);queue.push(e.target)}pump()},{rootMargin:'200px'});
+  document.querySelectorAll('[data-drive-tile]').forEach(el=>galleryObserver.observe(el));
+}
 let view=new Date();view=new Date(view.getFullYear(),view.getMonth(),1);
 
 // ═══ 3) image processing ═══
@@ -220,6 +258,7 @@ async function photoDate(f){
 // ═══ 4) cloud: load one month (photos + notes + temporary picture links) ═══
 async function loadMonth(maxAge=3000000){
   if(!session||!circleId)return;
+  const owner=session.user.id, currentCircle=circleId;
   const y=view.getFullYear(),m=view.getMonth(),mk=mkey(view);
   const c=cache[mk];
   if(c&&Date.now()-c.at<maxAge){items=c.items;notes=c.notes;urls=c.urls;render();return}
@@ -229,19 +268,21 @@ async function loadMonth(maxAge=3000000){
     sb.from('photos').select('*').eq('circle_id',circleId).gte('taken_on',first).lte('taken_on',last).order('added_at'),
     sb.from('notes').select('*').eq('circle_id',circleId).gte('day',first).lte('day',last)
   ]);
+  if(session?.user.id!==owner||circleId!==currentCircle||mkey(view)!==mk)return;
   if(p.error||n.error){
     console.error(p.error||n.error);
     if(!c)$('gallery').innerHTML='<div class="empty">Couldn’t load right now.<br>Check your connection and reopen the app.</div>';
     return;
   }
-  const its=p.data.map(r=>({id:r.id,date:r.taken_on,type:r.kind,path:r.path,thumb:r.thumb_path,added:r.added_at}));
+  const its=p.data.map(r=>({id:r.id,date:r.taken_on,type:r.kind,path:r.path,thumb:r.thumb_path,added:r.added_at,provider:r.storage_provider||'supabase'}));
   const nts={};n.data.forEach(r=>nts[r.day]=r.body);
-  const paths=[...new Set(its.map(i=>i.type==='video'?i.path:(i.thumb||i.path)))];
+  const paths=[...new Set(its.filter(i=>i.provider==='supabase').map(i=>i.type==='video'?i.path:(i.thumb||i.path)))];
   const u={};
   if(paths.length){
     const {data}=await sb.storage.from(BUCKET).createSignedUrls(paths,3600);
     (data||[]).forEach(d=>{if(d.signedUrl)u[d.path]=d.signedUrl});
   }
+  if(session?.user.id!==owner||circleId!==currentCircle||mkey(view)!==mk)return;
   cache[mk]={items:its,notes:nts,urls:u,at:Date.now()};
   if(mkey(view)!==mk)return;           // you already moved to another month
   items=its;notes=nts;urls=u;render();
@@ -250,6 +291,7 @@ const refreshNow=()=>{delete cache[mkey(view)];return loadMonth(0)};
 
 // ═══ 5) draw the screen ═══
 function render(){
+  clearDriveUrls();
   const y=view.getFullYear(),m=view.getMonth(),prefix=`${y}-${pad(m+1)}-`;
   $('title').textContent=`${MN[m]} ${y}`;
 
@@ -277,12 +319,13 @@ function render(){
     const noteHTML=notes[k]
       ?`<div class="note-box"><p>${esc(notes[k])}</p><button class="edit" data-edit="${k}">Edit note</button></div>`
       :`<button class="edit add" data-edit="${k}">+ Add a note</button>`;
-    const tiles=list.length?`<div class="grid">`+list.map(i=>i.type==='video'
+    const tiles=list.length?`<div class="grid">`+list.map(i=>i.provider==='google_drive'?`<button class="tile" style="border:0;color:var(--muted);font:inherit;font-size:.75rem" data-id="${i.id}" data-drive-tile>Loading photo…</button>`:i.type==='video'
       ?`<div class="tile vid" data-id="${i.id}"><video src="${urls[i.path]||''}#t=0.1" preload="metadata" muted playsinline></video><span>▶</span></div>`
       :`<img class="tile" loading="lazy" data-id="${i.id}" src="${urls[i.thumb||i.path]||''}">`).join('')+`</div>`:'';
     const count=list.length?`<span>${list.length} item${list.length>1?'s':''}</span>`:'';
     return `<div id="day-${k}"><div class="day-head"><h3>${DN[dt.getDay()]}, ${MN[dt.getMonth()]} ${dt.getDate()}</h3>${count}</div>${noteHTML}${tiles}</div>`;
   }).join('');
+  loadDriveTiles();
 }
 
 // ═══ 6) navigation / taps ═══
@@ -303,19 +346,28 @@ $('gallery').onclick=e=>{
 // ═══ 7) lightbox (full-size picture) ═══
 async function openLB(id){
   const i=items.find(x=>x.id===id);if(!i)return;
-  openId=id;$('lbMedia').innerHTML='';$('lb').classList.add('open');
-  const {data}=await sb.storage.from(BUCKET).createSignedUrl(i.path,3600);
-  if(openId!==id)return;
-  const u=data&&data.signedUrl;
-  if(!u){closeLB();return}
-  $('lbMedia').innerHTML=i.type==='video'
-    ?`<video class="media" src="${u}" controls autoplay playsinline></video>`
-    :`<img class="media" src="${u}">`;
+  closeLB();const generation=lightboxGeneration;
+  openId=id;$('lbMedia').textContent='Loading…';$('lbMedia').style.color='white';$('lb').classList.add('open');
+  $('lbDel').disabled=i.provider==='google_drive';
+  try{
+    let u;
+    if(i.provider==='google_drive')u=await driveImage(id);
+    else{const {data,error}=await sb.storage.from(BUCKET).createSignedUrl(i.path,3600);if(error)throw error;u=data?.signedUrl;}
+    if(generation!==lightboxGeneration){if(i.provider==='google_drive'&&u)URL.revokeObjectURL(u);return}
+    if(!u)throw new Error('Photo unavailable');
+    if(i.provider==='google_drive')lightboxUrl=u;
+    const el=document.createElement(i.type==='video'?'video':'img');el.className='media';el.src=u;
+    if(i.type==='video'){el.controls=true;el.autoplay=true;el.playsInline=true;}
+    el.onerror=()=>{if(generation===lightboxGeneration)$('lbMedia').textContent='Cannot display this media.'};
+    $('lbMedia').replaceChildren(el);
+  }catch(e){if(generation===lightboxGeneration)$('lbMedia').textContent=e.message||'Photo unavailable';}
 }
-function closeLB(){$('lb').classList.remove('open');$('lbMedia').innerHTML='';openId=null}
+let lightboxUrl=null;
+function closeLB(){lightboxGeneration++;if(lightboxUrl)URL.revokeObjectURL(lightboxUrl);lightboxUrl=null;$('lb').classList.remove('open');$('lbMedia').innerHTML='';openId=null;$('lbDel').disabled=false;}
 $('lbClose').onclick=closeLB;
 $('lbDel').onclick=async()=>{
   const i=items.find(x=>x.id===openId);
+  if(i?.provider==='google_drive'){alert('Google Drive deletion is not enabled yet.');return}
   if(!i||!confirm('Delete this memory? It will disappear for both of you.'))return;
   await sb.storage.from(BUCKET).remove([i.path,i.thumb].filter(Boolean));
   await sb.from('photos').delete().eq('id',i.id);
@@ -523,6 +575,7 @@ $('authBtn').onclick=async()=>{
 $('outBtn').onclick=async()=>{if(confirm('Sign out of Our Days on this phone?'))await sb.auth.signOut()};
 sb.auth.onAuthStateChange((ev)=>{
   if(ev==='SIGNED_OUT'){
+    closeLB();closeSheet();clearDriveUrls();
     session=null;circleId=null;circleCode=null;entered=false;
     items=[];notes={};urls={};for(const k in cache)delete cache[k];
     render();showAuth();
