@@ -438,6 +438,33 @@ async function uploadOne(blob,thumb,date,kind,name,addedAt){
   if(ins.error){await sb.storage.from(BUCKET).remove([path,tpath].filter(Boolean));throw ins.error}
 }
 
+// New memories: Drive images, existing Supabase videos and local migration.
+async function uploadDrivePhoto(blob,date,name){
+  const allowed=['image/jpeg','image/png','image/webp','image/gif','image/heic','image/heif'];
+  if(!allowed.includes(blob.type))throw new Error('Unsupported photo format.');
+  if(!blob.size||blob.size>10*1024*1024)throw new Error('Photo must be between 1 byte and 10 MB.');
+  const {data,error}=await sb.auth.getSession();
+  if(error||!data.session)throw new Error('Please sign in again.');
+  const form=new FormData();
+  form.append('file',blob,name);
+  form.append('date',date);
+  let response,result;
+  try{
+    response=await fetch(`${SUPABASE_URL}/functions/v1/google-drive-upload`,{
+      method:'POST',headers:{Authorization:`Bearer ${data.session.access_token}`,apikey:SUPABASE_KEY},
+      body:form,cache:'no-store'
+    });
+    result=await response.json();
+  }catch(e){
+    throw new Error('Upload outcome unknown. Check Drive and the gallery before retrying.');
+  }
+  if(response.ok&&result.success===true&&result.registered===true&&result.photo_id)return result.photo_id;
+  if(result.file_id||result.uploaded||response.status>=500||response.ok){
+    throw new Error(`Upload may already exist. Do not retry until checked.${result.file_id?' Drive ID: '+result.file_id:''} ${result.error||''}`);
+  }
+  throw new Error(result.error||`Upload rejected (${response.status}).`);
+}
+
 $('save').onclick=async()=>{
   const text=$('noteIn').value.trim(),ov=$('dateIn').value;
 
@@ -450,29 +477,29 @@ $('save').onclick=async()=>{
   if(!pending.length&&!text){$('status').textContent='Add a photo or write a note first.';return}
 
   $('save').disabled=true;
-  let n=0,failed=0;const dates=[];
+  let n=0,failed=0;const dates=[],failures=[];
   for(const f of pending){
     $('status').textContent=`Uploading ${++n} of ${pending.length}…`;
     try{
       const vid=f.type.startsWith('video/');
       const d=ov?new Date(ov+'T12:00:00'):await photoDate(f);
       const date=key(d);
-      let blob=f,thumb=null;
-      if(!vid){
-        try{blob=await resize(f,2000,.85);thumb=await resize(f,400,.8)}
-        catch(e){blob=f;thumb=null}
+      if(vid){
+        await uploadOne(f,null,date,'video',f.name,null);
+      }else{
+        // Preserve original bytes, MIME type and filename on Drive.
+        await uploadDrivePhoto(f,date,f.name);
       }
-      await uploadOne(blob,thumb,date,vid?'video':'image',f.name,null);
-      dates.push(date);
-    }catch(err){failed++;console.error(err)}
+      dates.push(date);delete cache[date.slice(0,7)];
+    }catch(err){failed++;failures.push(`${f.name}: ${err.message||err}`);console.error(err)}
   }
   const noteDate=ov||dates.sort()[0]||key(new Date());
   if(text){
     $('status').textContent='Saving your note…';
     try{const r=await saveNote(noteDate,text,false);if(r&&r.error)throw r.error}
-    catch(err){console.error(err);failed++}
+    catch(err){console.error(err);failed++;failures.push(`Note: ${err.message||err}`)}
   }
-  if(failed)alert(`${failed} item${failed>1?'s':''} could not be saved. Videos over the storage plan's file-size limit, or a weak connection, are the usual reasons.`);
+  if(failed)alert(`${failed} item(s) could not be confirmed.\n${failures.join('\n')}\nCheck the gallery before selecting failed photos again.`);
   view=new Date(+noteDate.slice(0,4),+noteDate.slice(5,7)-1,1);
   closeSheet();refreshNow();
 };
