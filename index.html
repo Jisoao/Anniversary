@@ -65,6 +65,8 @@ main{max-width:640px;margin:0 auto;padding:16px}
 
 <header>
   <div><p class="small">Our Days</p><h1 id="title"></h1></div>
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <div class="nav"><button id="prev">‹</button><button id="next">›</button></div>
 </header>
 
@@ -316,6 +318,9 @@ $('save').onclick=async()=>{
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
   refresh();
 })();
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
 </script>
 </body>
 </html>
