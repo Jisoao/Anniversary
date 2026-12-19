@@ -1,4 +1,4 @@
-const CACHE = 'ourdays-v1';
+const CACHE = 'ourdays-v2';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
@@ -16,7 +16,11 @@ self.addEventListener('activate', e => {
 
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
-  // Network first, so updates show up; fall back to the saved copy when offline
+  const url = e.request.url;
+  // only keep the app's own files and its fonts/libraries — never photos or database calls
+  const mine = url.startsWith(self.location.origin);
+  const libs = /cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com/.test(url);
+  if (!mine && !libs) return;
   e.respondWith(
     fetch(e.request)
       .then(res => {

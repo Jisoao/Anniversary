@@ -7,11 +7,11 @@
 <meta name="apple-mobile-web-app-title" content="Our Days">
 <meta name="theme-color" content="#f3f7fb">
 <title>Our Days</title>
-<title>Our Days</title>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=DM+Serif+Display:ital@0;1&family=Lato:wght@300;400&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/exifr/dist/lite.umd.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 :root{--bg:#f3f7fb;--card:#fff;--blue:#4a7fb5;--deep:#2b4c7e;--soft:#dce9f6;--text:#1f2c3d;--muted:#6b7f95;--line:rgba(43,76,126,.12)}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
@@ -44,6 +44,7 @@ main{max-width:640px;margin:0 auto;padding:16px}
 .tile video{width:100%;height:100%;object-fit:cover}
 .tile.vid span{position:absolute;right:6px;bottom:6px;color:#fff;font-size:.8rem;text-shadow:0 1px 4px rgba(0,0,0,.5)}
 .empty{text-align:center;color:var(--muted);padding:40px 20px;line-height:1.8;font-size:.9rem}
+.tools{display:flex;justify-content:center;gap:22px;flex-wrap:wrap;margin-top:36px}
 .fab{position:fixed;right:20px;bottom:calc(20px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:50%;border:0;background:var(--blue);color:#fff;font-size:1.8rem;box-shadow:0 10px 28px rgba(43,76,126,.35)}
 .overlay{position:fixed;inset:0;background:rgba(20,35,55,.5);z-index:50;display:none;align-items:flex-end;justify-content:center}
 .overlay.open{display:flex}
@@ -51,13 +52,20 @@ main{max-width:640px;margin:0 auto;padding:16px}
 .sheet h2{font-family:'DM Serif Display',serif;font-weight:400;color:var(--deep);margin-bottom:14px}
 .lbl{display:block;font-size:.7rem;letter-spacing:.15em;text-transform:uppercase;color:var(--blue);margin:14px 0 6px}
 .hint{color:var(--muted);font-size:.78rem;line-height:1.6;margin-top:6px}
-.sheet input[type=date],.sheet textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:16px;background:var(--bg);color:var(--text)}
+.sheet input[type=date],.sheet input[type=email],.sheet input[type=password],.sheet input[type=text],.sheet textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:16px;background:var(--bg);color:var(--text)}
 .sheet textarea{resize:none;line-height:1.6}
 .row{display:flex;gap:10px;margin-top:16px}
 .btn{flex:1;padding:13px;border-radius:12px;border:0;font:inherit;font-size:.85rem;letter-spacing:.05em;text-align:center;display:block}
 .btn.main{background:var(--blue);color:#fff}
 .btn.ghost{background:var(--soft);color:var(--deep)}
 .btn:disabled{opacity:.6}
+#authWrap,#circleWrap{z-index:80;background:var(--bg);align-items:center}
+#authWrap .sheet,#circleWrap .sheet{border-radius:20px;margin:16px;box-shadow:0 8px 30px rgba(43,76,126,.1);border:1px solid var(--line)}
+.tabs{display:flex;gap:8px;margin:4px 0 6px}
+.tabs button{flex:1;padding:10px;border:0;border-radius:10px;background:var(--soft);color:var(--deep);font:inherit;font-size:.8rem}
+.tabs button.on{background:var(--blue);color:#fff}
+.or{text-align:center;color:var(--muted);font-size:.75rem;margin:16px 0 2px}
+.code{font-family:'DM Serif Display',serif;font-size:2rem;letter-spacing:.15em;text-align:center;color:var(--deep);background:var(--bg);border:1px dashed var(--blue);border-radius:14px;padding:16px;margin:12px 0}
 #lb{background:rgba(10,18,30,.95);align-items:center}
 #lb .media{max-width:100%;max-height:82vh;border-radius:6px}
 .lb-top{position:absolute;top:calc(env(safe-area-inset-top) + 12px);left:16px;right:16px;display:flex;justify-content:space-between}
@@ -77,6 +85,11 @@ main{max-width:640px;margin:0 auto;padding:16px}
     <div class="legend"><span><i style="background:var(--blue)"></i>Photos</span><span><i style="background:var(--soft)"></i>Note only</span></div>
   </div>
   <div id="gallery"></div>
+  <div class="tools">
+    <button class="edit" id="syncBtn" style="display:none"></button>
+    <button class="edit" id="circleBtn">Our circle</button>
+    <button class="edit" id="outBtn">Sign out</button>
+  </div>
 </main>
 
 <button class="fab" id="fab">+</button>
@@ -112,28 +125,55 @@ main{max-width:640px;margin:0 auto;padding:16px}
   <div id="lbMedia"></div>
 </div>
 
-<script>
-// ── storage (IndexedDB, now version 2 with a "notes" store) ──
-let db;
-const openDB=()=>new Promise((res,rej)=>{
-  const r=indexedDB.open('ourdays',2);
-  r.onupgradeneeded=()=>{
-    const d=r.result;
-    if(!d.objectStoreNames.contains('photos'))d.createObjectStore('photos',{keyPath:'id'});
-    if(!d.objectStoreNames.contains('notes'))d.createObjectStore('notes',{keyPath:'date'});
-  };
-  r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);
-});
-const store=(n,m)=>db.transaction(n,m).objectStore(n);
-const wrap=r=>new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
-const putItem=i=>wrap(store('photos','readwrite').put(i));
-const delItem=id=>wrap(store('photos','readwrite').delete(id));
-const allItems=()=>wrap(store('photos','readonly').getAll());
-const putNote=n=>wrap(store('notes','readwrite').put(n));
-const delNote=d=>wrap(store('notes','readwrite').delete(d));
-const allNotes=()=>wrap(store('notes','readonly').getAll());
+<!-- sign in / create account -->
+<div class="overlay" id="authWrap">
+  <div class="sheet">
+    <p class="small">Our Days</p>
+    <h2>Welcome 🤍</h2>
+    <div class="tabs"><button id="tabIn" class="on">Sign in</button><button id="tabUp">Create account</button></div>
+    <div id="nameRow" style="display:none">
+      <label class="lbl">Your name</label>
+      <input type="text" id="nm" autocomplete="given-name" placeholder="What should your partner see?">
+    </div>
+    <label class="lbl">Email</label>
+    <input type="email" id="em" autocomplete="username">
+    <label class="lbl">Password</label>
+    <input type="password" id="pw" autocomplete="current-password">
+    <p class="hint" id="authMsg"></p>
+    <div class="row"><button class="btn main" id="authBtn">Sign in</button></div>
+  </div>
+</div>
 
-// ── helpers ──
+<!-- circle: start one, join one, or see your code -->
+<div class="overlay" id="circleWrap">
+  <div class="sheet">
+    <p class="small">Our circle</p>
+    <div id="circleChoose">
+      <h2>Connect with your partner</h2>
+      <p class="hint">One of you starts the circle and gets a code. The other joins with that code. Everything you add is then shared between the two of you only.</p>
+      <div class="row"><button class="btn main" id="makeCircle">Start our circle</button></div>
+      <p class="or">or have a code already?</p>
+      <input type="text" id="codeIn" placeholder="e.g. A3F9-0C1B" autocapitalize="characters" autocomplete="off" maxlength="12">
+      <div class="row"><button class="btn ghost" id="joinBtn">Join with code</button></div>
+      <p class="hint" id="circleMsg"></p>
+    </div>
+    <div id="circleCode" style="display:none">
+      <h2>Your circle code</h2>
+      <div class="code" id="codeText"></div>
+      <p class="hint" id="members"></p>
+      <div class="row"><button class="btn ghost" id="copyBtn">Copy code</button><button class="btn main" id="codeDone">Done</button></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══ 1) YOUR SUPABASE DETAILS ═══
+const SUPABASE_URL='https://dofrswcxyyedktdzmclh.supabase.co';
+const SUPABASE_KEY='sb_publishable_WswNFYkyuOiaKnyt3_xeZw_ERkDuc95';
+const BUCKET='memories';
+const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+// ═══ 2) helpers ═══
 const $=id=>document.getElementById(id);
 const pad=n=>String(n).padStart(2,'0');
 const key=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
@@ -141,11 +181,17 @@ const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&q
 const pretty=k=>new Date(k+'T12:00:00').toLocaleDateString(undefined,{month:'long',day:'numeric'});
 const MN=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-let items=[],notes={},urls=[],pending=[],openId=null,lbUrl=null,editDate=null;
-let view=new Date();view=new Date(view.getFullYear(),view.getMonth(),1);
-const mk=b=>{const u=URL.createObjectURL(b);urls.push(u);return u};
+const uid=()=>crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)});
+const mkey=v=>`${v.getFullYear()}-${pad(v.getMonth()+1)}`;
+const fmtCode=c=>c?c.slice(0,4)+'-'+c.slice(4):'';
+const myName=()=>(session&&session.user&&((session.user.user_metadata&&session.user.user_metadata.name)||(session.user.email||'').split('@')[0]))||'Me';
 
-// ── image processing ──
+let session=null,circleId=null,circleCode=null,entered=false;
+let items=[],notes={},urls={},pending=[],openId=null,editDate=null;
+const cache={};
+let view=new Date();view=new Date(view.getFullYear(),view.getMonth(),1);
+
+// ═══ 3) image processing ═══
 function resize(file,max,q){
   return new Promise((res,rej)=>{
     const u=URL.createObjectURL(file),img=new Image();
@@ -171,20 +217,45 @@ async function photoDate(f){
   return new Date(f.lastModified);
 }
 
-// ── render ──
-async function refresh(){
-  items=await allItems();
-  notes={};(await allNotes()).forEach(n=>notes[n.date]=n.text);
-  render();
+// ═══ 4) cloud: load one month (photos + notes + temporary picture links) ═══
+async function loadMonth(maxAge=3000000){
+  if(!session||!circleId)return;
+  const y=view.getFullYear(),m=view.getMonth(),mk=mkey(view);
+  const c=cache[mk];
+  if(c&&Date.now()-c.at<maxAge){items=c.items;notes=c.notes;urls=c.urls;render();return}
+  if(!c){items=[];notes={};urls={};render();$('gallery').innerHTML='<div class="empty">Loading…</div>'}
+  const first=`${mk}-01`,last=`${mk}-${pad(new Date(y,m+1,0).getDate())}`;
+  const [p,n]=await Promise.all([
+    sb.from('photos').select('*').eq('circle_id',circleId).gte('taken_on',first).lte('taken_on',last).order('added_at'),
+    sb.from('notes').select('*').eq('circle_id',circleId).gte('day',first).lte('day',last)
+  ]);
+  if(p.error||n.error){
+    console.error(p.error||n.error);
+    if(!c)$('gallery').innerHTML='<div class="empty">Couldn’t load right now.<br>Check your connection and reopen the app.</div>';
+    return;
+  }
+  const its=p.data.map(r=>({id:r.id,date:r.taken_on,type:r.kind,path:r.path,thumb:r.thumb_path,added:r.added_at}));
+  const nts={};n.data.forEach(r=>nts[r.day]=r.body);
+  const paths=[...new Set(its.map(i=>i.type==='video'?i.path:(i.thumb||i.path)))];
+  const u={};
+  if(paths.length){
+    const {data}=await sb.storage.from(BUCKET).createSignedUrls(paths,3600);
+    (data||[]).forEach(d=>{if(d.signedUrl)u[d.path]=d.signedUrl});
+  }
+  cache[mk]={items:its,notes:nts,urls:u,at:Date.now()};
+  if(mkey(view)!==mk)return;           // you already moved to another month
+  items=its;notes=nts;urls=u;render();
 }
+const refreshNow=()=>{delete cache[mkey(view)];return loadMonth(0)};
+
+// ═══ 5) draw the screen ═══
 function render(){
-  urls.forEach(URL.revokeObjectURL);urls=[];
   const y=view.getFullYear(),m=view.getMonth(),prefix=`${y}-${pad(m+1)}-`;
   $('title').textContent=`${MN[m]} ${y}`;
 
   const byDay={};
-  items.filter(i=>i.date.startsWith(prefix)).forEach(i=>(byDay[i.date]=byDay[i.date]||[]).push(i));
-  Object.keys(notes).filter(k=>k.startsWith(prefix)).forEach(k=>{byDay[k]=byDay[k]||[]});
+  items.forEach(i=>(byDay[i.date]=byDay[i.date]||[]).push(i));
+  Object.keys(notes).forEach(k=>{byDay[k]=byDay[k]||[]});
 
   const first=new Date(y,m,1).getDay(),total=new Date(y,m+1,0).getDate(),today=key(new Date());
   let h=['S','M','T','W','T','F','S'].map(d=>`<span class="dl">${d}</span>`).join('');
@@ -202,21 +273,21 @@ function render(){
     return;
   }
   $('gallery').innerHTML=days.map(k=>{
-    const dt=new Date(k+'T12:00:00'),list=byDay[k].sort((a,b)=>a.added-b.added);
+    const dt=new Date(k+'T12:00:00'),list=byDay[k];
     const noteHTML=notes[k]
       ?`<div class="note-box"><p>${esc(notes[k])}</p><button class="edit" data-edit="${k}">Edit note</button></div>`
       :`<button class="edit add" data-edit="${k}">+ Add a note</button>`;
     const tiles=list.length?`<div class="grid">`+list.map(i=>i.type==='video'
-      ?`<div class="tile vid" data-id="${i.id}"><video src="${mk(i.blob)}#t=0.1" preload="metadata" muted playsinline></video><span>▶</span></div>`
-      :`<img class="tile" loading="lazy" data-id="${i.id}" src="${mk(i.thumb||i.blob)}">`).join('')+`</div>`:'';
+      ?`<div class="tile vid" data-id="${i.id}"><video src="${urls[i.path]||''}#t=0.1" preload="metadata" muted playsinline></video><span>▶</span></div>`
+      :`<img class="tile" loading="lazy" data-id="${i.id}" src="${urls[i.thumb||i.path]||''}">`).join('')+`</div>`:'';
     const count=list.length?`<span>${list.length} item${list.length>1?'s':''}</span>`:'';
     return `<div id="day-${k}"><div class="day-head"><h3>${DN[dt.getDay()]}, ${MN[dt.getMonth()]} ${dt.getDate()}</h3>${count}</div>${noteHTML}${tiles}</div>`;
   }).join('');
 }
 
-// ── navigation / calendar / gallery taps ──
-$('prev').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()-1,1);render()};
-$('next').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);render()};
+// ═══ 6) navigation / taps ═══
+$('prev').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()-1,1);loadMonth()};
+$('next').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);loadMonth()};
 $('cal').onclick=e=>{
   const k=e.target.dataset&&e.target.dataset.k;
   const el=k&&$('day-'+k);
@@ -229,25 +300,42 @@ $('gallery').onclick=e=>{
   if(t)openLB(t.dataset.id);
 };
 
-// ── lightbox ──
-function openLB(id){
+// ═══ 7) lightbox (full-size picture) ═══
+async function openLB(id){
   const i=items.find(x=>x.id===id);if(!i)return;
-  openId=id;lbUrl=URL.createObjectURL(i.blob);
+  openId=id;$('lbMedia').innerHTML='';$('lb').classList.add('open');
+  const {data}=await sb.storage.from(BUCKET).createSignedUrl(i.path,3600);
+  if(openId!==id)return;
+  const u=data&&data.signedUrl;
+  if(!u){closeLB();return}
   $('lbMedia').innerHTML=i.type==='video'
-    ?`<video class="media" src="${lbUrl}" controls autoplay playsinline></video>`
-    :`<img class="media" src="${lbUrl}">`;
-  $('lb').classList.add('open');
+    ?`<video class="media" src="${u}" controls autoplay playsinline></video>`
+    :`<img class="media" src="${u}">`;
 }
-function closeLB(){
-  $('lb').classList.remove('open');$('lbMedia').innerHTML='';
-  if(lbUrl)URL.revokeObjectURL(lbUrl);lbUrl=null;openId=null;
-}
+function closeLB(){$('lb').classList.remove('open');$('lbMedia').innerHTML='';openId=null}
 $('lbClose').onclick=closeLB;
 $('lbDel').onclick=async()=>{
-  if(openId&&confirm('Delete this memory?')){await delItem(openId);closeLB();refresh()}
+  const i=items.find(x=>x.id===openId);
+  if(!i||!confirm('Delete this memory? It will disappear for both of you.'))return;
+  await sb.storage.from(BUCKET).remove([i.path,i.thumb].filter(Boolean));
+  await sb.from('photos').delete().eq('id',i.id);
+  closeLB();refreshNow();
 };
 
-// ── the + sheet (photos + note) ──
+// ═══ 8) notes ═══
+async function saveNote(day,text,replace){
+  const stamp=new Date().toISOString();
+  if(replace){
+    if(text)return sb.from('notes').upsert({circle_id:circleId,day,body:text,updated_at:stamp},{onConflict:'circle_id,day'});
+    return sb.from('notes').delete().eq('circle_id',circleId).eq('day',day);
+  }
+  const {data}=await sb.from('notes').select('body').eq('circle_id',circleId).eq('day',day).maybeSingle();
+  if(data&&data.body&&data.body.includes(text))return {};          // already there
+  const body=data&&data.body?data.body+'\n\n'+text:text;
+  return sb.from('notes').upsert({circle_id:circleId,day,body,updated_at:stamp},{onConflict:'circle_id,day'});
+}
+
+// ═══ 9) the + sheet ═══
 function openSheet(o={}){
   pending=[];editDate=o.edit||null;
   $('noteIn').value=editDate?(notes[editDate]||''):'';
@@ -279,46 +367,252 @@ $('file').onchange=async e=>{
   }
 };
 
+// upload one picture/video + its small thumbnail, then record it in the database
+async function uploadOne(blob,thumb,date,kind,name,addedAt){
+  const id=uid();
+  const ext=thumb?'jpg':((name.split('.').pop()||'bin').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,5)||'bin');
+  const path=`${circleId}/${date}/${id}.${ext}`;
+  const up=await sb.storage.from(BUCKET).upload(path,blob,{contentType:blob.type||(kind==='video'?'video/mp4':'image/jpeg'),cacheControl:'31536000'});
+  if(up.error)throw up.error;
+  let tpath=null;
+  if(thumb){
+    tpath=`${circleId}/${date}/${id}_t.jpg`;
+    const t=await sb.storage.from(BUCKET).upload(tpath,thumb,{contentType:'image/jpeg',cacheControl:'31536000'});
+    if(t.error)tpath=null;
+  }
+  const row={id,circle_id:circleId,taken_on:date,kind,name,path,thumb_path:tpath};
+  if(addedAt)row.added_at=addedAt;
+  const ins=await sb.from('photos').insert(row);
+  if(ins.error){await sb.storage.from(BUCKET).remove([path,tpath].filter(Boolean));throw ins.error}
+}
+
 $('save').onclick=async()=>{
   const text=$('noteIn').value.trim(),ov=$('dateIn').value;
 
   if(editDate){
-    if(text)await putNote({date:editDate,text});else await delNote(editDate);
-    closeSheet();refresh();return;
+    $('save').disabled=true;
+    const r=await saveNote(editDate,text,true);
+    if(r&&r.error){alert('Could not save the note: '+r.error.message);$('save').disabled=false;return}
+    closeSheet();refreshNow();return;
   }
   if(!pending.length&&!text){$('status').textContent='Add a photo or write a note first.';return}
 
   $('save').disabled=true;
-  let n=0;const dates=[];
+  let n=0,failed=0;const dates=[];
   for(const f of pending){
-    $('status').textContent=`Saving ${++n} of ${pending.length}…`;
+    $('status').textContent=`Uploading ${++n} of ${pending.length}…`;
     try{
       const vid=f.type.startsWith('video/');
       const d=ov?new Date(ov+'T12:00:00'):await photoDate(f);
-      const item={id:Date.now()+'-'+Math.random().toString(36).slice(2),date:key(d),type:vid?'video':'image',name:f.name,added:Date.now()+n};
-      if(vid){item.blob=f}
-      else{
-        try{item.blob=await resize(f,2000,.85);item.thumb=await resize(f,400,.8)}
-        catch(e){item.blob=f;item.thumb=f}
+      const date=key(d);
+      let blob=f,thumb=null;
+      if(!vid){
+        try{blob=await resize(f,2000,.85);thumb=await resize(f,400,.8)}
+        catch(e){blob=f;thumb=null}
       }
-      await putItem(item);dates.push(item.date);
-    }catch(err){console.error(err)}
+      await uploadOne(blob,thumb,date,vid?'video':'image',f.name,null);
+      dates.push(date);
+    }catch(err){failed++;console.error(err)}
   }
   const noteDate=ov||dates.sort()[0]||key(new Date());
   if(text){
-    const old=notes[noteDate];
-    await putNote({date:noteDate,text:old?old+'\n\n'+text:text});
+    $('status').textContent='Saving your note…';
+    try{const r=await saveNote(noteDate,text,false);if(r&&r.error)throw r.error}
+    catch(err){console.error(err);failed++}
   }
+  if(failed)alert(`${failed} item${failed>1?'s':''} could not be saved. Videos over the storage plan's file-size limit, or a weak connection, are the usual reasons.`);
   view=new Date(+noteDate.slice(0,4),+noteDate.slice(5,7)-1,1);
-  closeSheet();refresh();
+  closeSheet();refreshNow();
 };
 
-// ── start ──
+// ═══ 10) one-time move of the Step 1 photos (kept only on this phone) into the cloud ═══
+function openLocal(){
+  return new Promise((res,rej)=>{
+    const r=indexedDB.open('ourdays',2);
+    r.onupgradeneeded=()=>{
+      const d=r.result;
+      if(!d.objectStoreNames.contains('photos'))d.createObjectStore('photos',{keyPath:'id'});
+      if(!d.objectStoreNames.contains('notes'))d.createObjectStore('notes',{keyPath:'date'});
+    };
+    r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);
+  });
+}
+const wrapReq=r=>new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+async function checkLocal(){
+  try{
+    const ldb=await openLocal();
+    const np=await wrapReq(ldb.transaction('photos').objectStore('photos').count());
+    const nn=await wrapReq(ldb.transaction('notes').objectStore('notes').count());
+    ldb.close();
+    const b=$('syncBtn');
+    if(np+nn>0){b.style.display='';b.textContent=`Upload ${np} photo${np===1?'':'s'} & ${nn} note${nn===1?'':'s'} saved on this phone`}
+    else b.style.display='none';
+  }catch(e){}
+}
+$('syncBtn').onclick=async()=>{
+  if(!circleId)return;
+  if(!confirm('Upload everything saved on this phone to your shared circle? This can take a few minutes. Keep the app open.'))return;
+  const b=$('syncBtn');b.disabled=true;
+  let ok=0,bad=0;
+  try{
+    const ldb=await openLocal();
+    const ph=await wrapReq(ldb.transaction('photos').objectStore('photos').getAll());
+    const nt=await wrapReq(ldb.transaction('notes').objectStore('notes').getAll());
+    let i=0;
+    for(const p of ph){
+      b.textContent=`Uploading ${++i} of ${ph.length}…`;
+      try{
+        const thumb=p.type==='video'?null:(p.thumb||null);
+        await uploadOne(p.blob,thumb,p.date,p.type,p.name||'photo',new Date(p.added||Date.now()).toISOString());
+        await wrapReq(ldb.transaction('photos','readwrite').objectStore('photos').delete(p.id));
+        ok++;
+      }catch(err){bad++;console.error(err)}
+    }
+    for(const n of nt){
+      try{
+        const r=await saveNote(n.date,n.text,false);
+        if(r&&r.error)throw r.error;
+        await wrapReq(ldb.transaction('notes','readwrite').objectStore('notes').delete(n.date));
+        ok++;
+      }catch(err){bad++;console.error(err)}
+    }
+    ldb.close();
+  }catch(err){console.error(err);bad++}
+  b.disabled=false;
+  alert(bad?`Done: ${ok} uploaded, ${bad} could not be uploaded. Tap the button again to retry those.`:`All ${ok} items are now in your shared circle 🤍`);
+  checkLocal();refreshNow();
+};
+
+// ═══ 11) account: create / sign in / sign out ═══
+let mode='in';
+const authMsg=t=>{$('authMsg').textContent=t};
+function setMode(m){
+  mode=m;
+  $('tabIn').classList.toggle('on',m==='in');$('tabUp').classList.toggle('on',m==='up');
+  $('nameRow').style.display=m==='up'?'block':'none';
+  $('authBtn').textContent=m==='up'?'Create account':'Sign in';
+  $('pw').autocomplete=m==='up'?'new-password':'current-password';
+  authMsg(m==='up'?'After this, one of you starts a circle and the other joins it with the code.':'');
+}
+$('tabIn').onclick=()=>setMode('in');
+$('tabUp').onclick=()=>setMode('up');
+function showAuth(){setMode('in');$('circleWrap').classList.remove('open');$('authWrap').classList.add('open')}
+
+$('authBtn').onclick=async()=>{
+  const email=$('em').value.trim(),password=$('pw').value,name=$('nm').value.trim();
+  if(!email||!password){authMsg('Enter your email and password.');return}
+  $('authBtn').disabled=true;
+  try{
+    if(mode==='up'){
+      if(!name){authMsg('Add your name so your partner sees who you are.');return}
+      if(password.length<6){authMsg('Use at least 6 characters for the password.');return}
+      authMsg('Creating your account…');
+      const {data,error}=await sb.auth.signUp({email,password,options:{data:{name}}});
+      if(error){authMsg(error.message);return}
+      if(!data.session){authMsg('Almost there! Check your email to confirm your account, then come back and sign in.');return}
+      session=data.session;
+    }else{
+      authMsg('Signing in…');
+      const {data,error}=await sb.auth.signInWithPassword({email,password});
+      if(error){authMsg('That email or password did not work.');return}
+      session=data.session;
+    }
+    $('pw').value='';start();
+  }finally{$('authBtn').disabled=false}
+};
+$('outBtn').onclick=async()=>{if(confirm('Sign out of Our Days on this phone?'))await sb.auth.signOut()};
+sb.auth.onAuthStateChange((ev)=>{
+  if(ev==='SIGNED_OUT'){
+    session=null;circleId=null;circleCode=null;entered=false;
+    items=[];notes={};urls={};for(const k in cache)delete cache[k];
+    render();showAuth();
+  }
+});
+
+// ═══ 12) circle: start one, join one, see the code ═══
+async function loadCircle(){
+  const {data,error}=await sb.from('circle_members').select('circle_id, circles(join_code)').eq('user_id',session.user.id).maybeSingle();
+  if(error)return {error};
+  if(!data)return {circle:null};
+  return {circle:{id:data.circle_id,code:data.circles&&data.circles.join_code}};
+}
+function showCircleChoose(){
+  $('authWrap').classList.remove('open');
+  $('circleChoose').style.display='block';$('circleCode').style.display='none';
+  $('circleMsg').textContent='';
+  $('circleWrap').classList.add('open');
+}
+async function showCircleInfo(first){
+  $('circleChoose').style.display='none';$('circleCode').style.display='block';
+  $('codeText').textContent=fmtCode(circleCode);
+  $('copyBtn').textContent='Copy code';
+  $('codeDone').textContent=first?'Continue':'Close';
+  $('members').textContent='';
+  $('circleWrap').classList.add('open');
+  const {data}=await sb.from('circle_members').select('display_name');
+  const names=(data||[]).map(r=>r.display_name||'Someone');
+  $('members').textContent=names.length>1?`In this circle: ${names.join(' & ')} 🤍`:'Waiting for your partner to join with this code. Send it to them and ask them to tap “Create account”, then “Join with code”.';
+}
+async function enterApp(){
+  $('circleWrap').classList.remove('open');
+  entered=true;
+  await loadMonth(0);
+  checkLocal();
+}
+async function start(){
+  $('authWrap').classList.remove('open');
+  const {circle,error}=await loadCircle();
+  if(error){
+    console.error(error);
+    $('gallery').innerHTML='<div class="empty">Couldn’t reach the cloud.<br>Check your connection and reopen the app.</div>';
+    return;
+  }
+  if(!circle){showCircleChoose();return}
+  circleId=circle.id;circleCode=circle.code;
+  enterApp();
+}
+$('makeCircle').onclick=async()=>{
+  $('makeCircle').disabled=true;$('circleMsg').textContent='Creating…';
+  const {data,error}=await sb.rpc('create_circle',{p_display:myName()});
+  $('makeCircle').disabled=false;
+  if(error){$('circleMsg').textContent=error.message;return}
+  circleId=data.id;circleCode=data.join_code;entered=false;
+  showCircleInfo(true);
+};
+$('joinBtn').onclick=async()=>{
+  const code=$('codeIn').value.trim();
+  if(!code){$('circleMsg').textContent='Type the code your partner sent you.';return}
+  $('joinBtn').disabled=true;$('circleMsg').textContent='Joining…';
+  const {error}=await sb.rpc('join_circle',{p_code:code,p_display:myName()});
+  $('joinBtn').disabled=false;
+  if(error){$('circleMsg').textContent=error.message;return}
+  start();
+};
+$('copyBtn').onclick=async()=>{
+  try{await navigator.clipboard.writeText(fmtCode(circleCode));$('copyBtn').textContent='Copied ✓'}
+  catch(e){$('copyBtn').textContent='Press and hold the code to copy'}
+};
+$('codeDone').onclick=()=>{
+  $('circleWrap').classList.remove('open');
+  if(!entered)enterApp();
+};
+$('circleBtn').onclick=()=>{if(circleId)showCircleInfo(false)};
+
+// ═══ 13) start up ═══
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden||!session||!circleId)return;
+  if($('sheetWrap').classList.contains('open')||$('lb').classList.contains('open'))return;
+  loadMonth(30000);                                  // pick up what the other phone added
+});
+
 (async()=>{
-  db=await openDB();
+  render();
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
-  refresh();
+  const {data}=await sb.auth.getSession();
+  session=data.session;
+  if(session)start();else showAuth();
 })();
+
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
