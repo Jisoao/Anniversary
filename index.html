@@ -87,6 +87,8 @@ main{max-width:640px;margin:0 auto;padding:16px}
 .bottom-nav button.active{color:var(--deep);font-weight:700}.bottom-nav svg,.shortcuts svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .bottom-nav #fab svg{width:32px;height:32px;color:var(--blue)}
 #recent .tile{border:0}#recent .home-sub{margin-top:5px}
+
+.d{position:relative;overflow:hidden;border-radius:10px;min-width:0}.d .day-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.d .day-num{position:relative;z-index:1}.d.has .day-num{background:#20384caa;color:white;border-radius:5px;padding:2px 4px}.d.selected{outline:2px solid var(--deep);outline-offset:2px}.d .day-video{display:block;font-size:.65rem}.memory-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.memory-card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:9px;text-align:left;color:var(--deep);font:inherit;cursor:pointer;min-width:0}.memory-card .tile{aspect-ratio:4/3;display:grid;place-items:center;border:0;color:var(--deep);font-size:.75rem}.memory-card .preview{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;min-height:2.8em;font-size:.85rem;line-height:1.4;margin:7px 0}.memory-card .small{font-size:.6rem;letter-spacing:.08em;margin-top:8px}.memory-card .card-foot{display:flex;justify-content:space-between;color:var(--blue);font-size:.8rem}#lb{background:#14283d99;padding:16px;align-items:center} .memory-view{background:var(--card);width:100%;max-width:560px;max-height:90vh;max-height:90dvh;overflow:auto;border-radius:20px;padding:14px;color:var(--deep)}#lbMedia{background:var(--soft);aspect-ratio:4/3;display:grid;place-items:center;border-radius:12px;overflow:hidden;text-align:center}#lb .media{width:100%;height:100%;max-height:100%;object-fit:contain;min-height:0}#lbNote{white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0;line-height:1.6}#lbDate{margin-top:12px}.memory-actions{display:grid;gap:6px;border-top:1px solid var(--line);padding-top:10px}.memory-actions button{display:flex;align-items:center;gap:12px;text-align:left;background:var(--soft);color:var(--deep);border:0;border-radius:10px;padding:13px;font:inherit}.memory-actions button:disabled{opacity:.5}.memory-actions #lbDel{color:#a33d45}.memory-actions #lbClose{justify-content:center}.memory-actions svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;flex-shrink:0}#lbEditor textarea,.file-note textarea{width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text)}.file-note{margin:10px 0}.file-note label{display:block;overflow-wrap:anywhere;font-size:.8rem;color:var(--deep)}
 </style>
 </head>
 <body>
@@ -104,7 +106,7 @@ main{max-width:640px;margin:0 auto;padding:16px}
 </section>
 <div id="calendarPanel" class="card">
     <div class="cal" id="cal"></div>
-    <div class="legend"><span><i style="background:var(--blue)"></i>Photos</span><span><i style="background:var(--soft)"></i>Note only</span></div>
+    <div class="legend">Select a date to revisit a memory.</div>
   </div>
   <section id="homeExtras"><div class="section-head"><h2>Recent memories</h2><button class="edit" data-tab="calendar">See all</button></div><div id="recent" class="grid"></div><div class="shortcuts"><button data-tab="letters"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 6 9 7 9-7"/></svg><strong>Love letters</strong><span class="home-sub">Words worth keeping.</span></button><button id="storyBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></svg><strong>Our story</strong><span class="home-sub">A message worth keeping.</span></button></div></section>
   <div id="gallery" hidden></div>
@@ -134,10 +136,10 @@ main{max-width:640px;margin:0 auto;padding:16px}
     <input type="date" id="dateIn">
     <p class="hint" id="dateHint"></p>
 
-    <label class="lbl">What happened that day?</label>
+    <label class="lbl" id="noteLabel">What happened that day?</label>
     <textarea id="noteIn" rows="6" maxlength="2000" placeholder="Write about the day, how it felt, what you appreciated…"></textarea>
 
-    <p class="hint" id="status"></p>
+    <div id="fileNotes"></div><p class="hint" id="status"></p>
     <div class="row">
       <button class="btn ghost" id="cancel">Cancel</button>
       <button class="btn main" id="save">Save</button>
@@ -146,8 +148,7 @@ main{max-width:640px;margin:0 auto;padding:16px}
 </div>
 
 <div class="overlay" id="lb">
-  <div class="lb-top"><button id="lbDel">Delete</button><button id="lbFeature" hidden>Set as Our Story</button><button id="lbClose">Close</button></div>
-  <div id="lbMedia"></div>
+  <div class="memory-view" role="dialog" aria-modal="true" aria-label="Memory"><div id="lbMedia"></div><p class="small" id="lbDate"></p><p id="lbNote"></p><div id="lbEditor" hidden><textarea id="lbNoteIn" maxlength="2000" rows="5" aria-label="Memory note"></textarea><div class="row"><button class="btn ghost" id="lbNoteCancel">Cancel</button><button class="btn main" id="lbNoteSave">Save note</button></div></div><div class="memory-actions"><button id="lbFeature" hidden></button><button id="lbEdit">✎ &nbsp; Edit memory note</button><button id="lbDel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg> Delete memory</button><button id="lbClose">× &nbsp; Close memory</button></div></div>
 </div>
 
 <!-- sign in / create account -->
@@ -243,10 +244,10 @@ function loadDriveTiles(){
       driveImage(el.dataset.id).then(u=>{
         if(generation!==galleryGeneration||!el.isConnected){URL.revokeObjectURL(u);return}
         driveUrls.add(u);
-        const img=new Image();img.className='tile';img.dataset.id=el.dataset.id;img.alt='Memory photo';img.src=u;
-        img.onerror=()=>{if(img.isConnected)img.replaceWith(el);el.textContent='Cannot display image · tap to retry'};
+        const img=new Image();img.className=el.classList.contains('day-photo')?'day-photo':'tile';img.dataset.id=el.dataset.id;img.alt='Memory photo';img.src=u;
+        img.onerror=()=>{if(img.isConnected)img.replaceWith(el);el.textContent=el.classList.contains('day-photo')?'':'Cannot display image · tap to retry'};
         el.replaceWith(img);
-      }).catch(()=>{el.textContent='Photo unavailable · tap to retry'}).finally(()=>{active--;pump()});
+      }).catch(()=>{el.textContent=el.classList.contains('day-photo')?'':'Photo unavailable · tap to retry'}).finally(()=>{active--;pump()});
     }
   };
   galleryObserver=new IntersectionObserver(entries=>{for(const e of entries)if(e.isIntersecting){galleryObserver.unobserve(e.target);queue.push(e.target)}pump()},{rootMargin:'200px'});
@@ -287,7 +288,7 @@ function paintFeature(){
   $('storyBtn').querySelector('.home-sub').textContent=featuredKnown&&featuredId?'Watch our featured video.':'A message worth keeping.';
   $('lbFeature').hidden=openMemory?.type!=='video';
   $('lbFeature').disabled=memoryAction||!featuredKnown;
-  $('lbFeature').textContent=featuredId===openMemory?.id?'Remove from Our Story':'Set as Our Story';
+  $('lbFeature').textContent=featuredId===openMemory?.id?'★  Remove from Our Story':'☆  Set as Our Story';
 }
 async function refreshFeatured(){
   const owner=session?.user.id,cid=circleId,request=++featureRequest;
@@ -359,7 +360,7 @@ async function loadMonth(maxAge=3000000){
     if(!c)$('gallery').innerHTML='<div class="empty">Couldn’t load right now.<br>Check your connection and reopen the app.</div>';
     return;
   }
-  const its=p.data.map(r=>({id:r.id,date:r.taken_on,type:r.kind,path:r.path,thumb:r.thumb_path,added:r.added_at,provider:r.storage_provider||'supabase'}));
+  const its=p.data.map(r=>({id:r.id,date:r.taken_on,type:r.kind,path:r.path,thumb:r.thumb_path,added:r.added_at,provider:r.storage_provider||'supabase',note:r.memory_note||'',name:r.name||''}));
   const nts={};n.data.forEach(r=>nts[r.day]=r.body);
   if(c&&items===c.items&&notes===c.notes&&JSON.stringify(c.items)===JSON.stringify(its)&&JSON.stringify(c.notes)===JSON.stringify(nts)&&c.signedAt&&Date.now()-c.signedAt<1800000){
     c.at=Date.now();return;
@@ -378,10 +379,11 @@ async function loadMonth(maxAge=3000000){
 const refreshNow=()=>{delete cache[mkey(view)];return loadMonth(0)};
 
 
-let activeTab='home';
+let activeTab='home',selectedDay=null;
 // Set an exact relationship start date (YYYY-MM-DD) once confirmed.
 const RELATIONSHIP_START='2025-12-21';
 function showTab(tab,fetchMonth=true){
+  if(tab!==activeTab)selectedDay=null;
   activeTab=tab;
   $('homePanel').hidden=tab!=='home';$('homeExtras').hidden=tab!=='home';
   $('calendarPanel').hidden=!['home','calendar'].includes(tab);
@@ -409,17 +411,17 @@ function drawDashboard(){
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
 $('recent').onclick=e=>{const t=e.target.closest('[data-id]');if(t)openLB(t.dataset.id)};
 $('letterList').onclick=e=>{const t=e.target.closest('[data-edit]');if(t)openSheet({edit:t.dataset.edit})};
-$('newLetter').onclick=()=>openSheet();;
+$('newLetter').onclick=()=>openSheet({letter:true});
 $('storyBtn').onclick=async()=>{
   const owner=session?.user.id,cid=circleId;
   if(!owner||!cid)return;
   try{
     if(!await refreshFeatured())throw new Error('Unable to load Our Story. Please retry.');
     if(!featuredId){alert('Our story is coming soon. Open a video and choose Set as Our Story.');return;}
-    const {data,error}=await sb.from('photos').select('id,path,thumb_path,kind,storage_provider').eq('circle_id',cid).eq('kind','video').eq('id',featuredId).maybeSingle();
+    const {data,error}=await sb.from('photos').select('id,path,thumb_path,kind,storage_provider,taken_on,memory_note,name').eq('circle_id',cid).eq('kind','video').eq('id',featuredId).maybeSingle();
     if(session?.user.id!==owner||circleId!==cid)return;
     if(error||!data)throw new Error('Featured video unavailable.');
-    openLB(data.id,{id:data.id,path:data.path,thumb:data.thumb_path,type:data.kind,provider:data.storage_provider||'supabase'});
+    openLB(data.id,{id:data.id,path:data.path,thumb:data.thumb_path,type:data.kind,provider:data.storage_provider||'supabase',date:data.taken_on,note:data.memory_note||'',name:data.name||''});
   }catch(e){alert(e.message);}
 };
 
@@ -438,38 +440,25 @@ function render(){
   h+='<span></span>'.repeat(first);
   for(let d=1;d<=total;d++){
     const k=prefix+pad(d);
-    const cls=byDay[k]&&byDay[k].length?' has':(notes[k]?' note':'');
-    h+=`<button class="d${cls}${k===today?' today':''}" data-k="${k}">${d}</button>`;
+    const list=byDay[k]||[],photo=list.find(i=>i.type==='image');
+    const cls=list.length?' has':'';
+    const preview=photo?(photo.provider==='google_drive'?`<span class="day-photo" data-drive-tile data-id="${photo.id}"></span>`:`<img class="day-photo" loading="lazy" alt="" src="${esc(urls[photo.thumb||photo.path]||'')}">`):'';
+    h+=`<button class="d${cls}${k===today?' today':''}${k===selectedDay?' selected':''}" data-k="${k}" aria-label="${k}, ${list.length} memories" aria-pressed="${k===selectedDay}">${preview}<span class="day-num">${d}</span>${!photo&&list.length?'<span class="day-video">▶</span>':''}</button>`;
   }
   $('cal').innerHTML=h;
-
-  const days=Object.keys(byDay).sort();
-  if(!days.length){
-    $('gallery').innerHTML=`<div class="empty">No memories in ${MN[m]} yet.<br>Tap + to add a photo or write a note 🤍</div>`;
-    loadDriveTiles();return;
-  }
-  $('gallery').innerHTML=days.map(k=>{
-    const dt=new Date(k+'T12:00:00'),list=byDay[k];
-    const noteHTML=notes[k]
-      ?`<div class="note-box"><p>${esc(notes[k])}</p><button class="edit" data-edit="${k}">Edit note</button></div>`
-      :`<button class="edit add" data-edit="${k}">+ Add a note</button>`;
-    const tiles=list.length?`<div class="grid">`+list.map(i=>i.provider==='google_drive'&&i.type==='video'?`<button class="tile" data-id="${i.id}">▶ Video</button>`:i.provider==='google_drive'?`<button class="tile" style="border:0;color:var(--muted);font:inherit;font-size:.75rem" data-id="${i.id}" data-drive-tile>Loading photo…</button>`:i.type==='video'
-      ?`<div class="tile vid" data-id="${i.id}"><video src="${urls[i.path]||''}#t=0.1" preload="metadata" muted playsinline></video><span>▶</span></div>`
-      :`<img class="tile" loading="lazy" data-id="${i.id}" src="${urls[i.thumb||i.path]||''}">`).join('')+`</div>`:'';
-    const count=list.length?`<span>${list.length} item${list.length>1?'s':''}</span>`:'';
-    return `<div id="day-${k}"><div class="day-head"><h3>${DN[dt.getDay()]}, ${MN[dt.getMonth()]} ${dt.getDate()}</h3>${count}</div>${noteHTML}${tiles}</div>`;
-  }).join('');
+  const list=selectedDay?.startsWith(prefix)?byDay[selectedDay]||[]:[];
+  $('gallery').innerHTML=selectedDay?.startsWith(prefix)?`<div class="day-head"><h3>${pretty(selectedDay)}</h3><span>${list.length} memories</span></div>`+(list.length?`<div class="memory-grid">${list.map(i=>`<button class="memory-card" data-id="${i.id}">${i.type==='video'?'<span class="tile">▶ Video</span>':i.provider==='google_drive'?`<span class="tile" data-drive-tile data-id="${i.id}">Loading…</span>`:`<img class="tile" loading="lazy" alt="Memory" src="${esc(urls[i.thumb||i.path]||'')}">`}<p class="small">${pretty(i.date)}</p><p class="preview">${esc(i.note||'Add a little note…')}</p><span class="card-foot"><span>♡</span><span>↗</span></span></button>`).join('')}</div>`:'<div class="empty">No media on this day yet.</div>'):'';
   loadDriveTiles();
 }
 
 // ═══ 6) navigation / taps ═══
-$('prev').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()-1,1);loadMonth()};
-$('next').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);loadMonth()};
+$('prev').onclick=()=>{selectedDay=null;view=new Date(view.getFullYear(),view.getMonth()-1,1);loadMonth()};
+$('next').onclick=()=>{selectedDay=null;view=new Date(view.getFullYear(),view.getMonth()+1,1);loadMonth()};
 $('cal').onclick=e=>{
-  const k=e.target.dataset&&e.target.dataset.k;
-  if(k&&activeTab==='home')showTab('calendar');
-  const el=k&&$('day-'+k);
-  if(el)el.scrollIntoView({behavior:'smooth',block:'start'});
+  const k=e.target.closest('[data-k]')?.dataset.k;if(!k)return;
+  if(activeTab==='home')showTab('calendar');
+  selectedDay=k;render();
+
 };
 $('gallery').onclick=e=>{
   const ed=e.target.closest('[data-edit]');
@@ -482,8 +471,8 @@ $('gallery').onclick=e=>{
 async function openLB(id,selected=null){
   const i=selected||items.find(x=>x.id===id);if(!i)return;
   closeLB();const generation=lightboxGeneration;
-  openId=id;$('lbMedia').textContent='Loading…';$('lbMedia').style.color='white';$('lb').classList.add('open');
-  openMemory=i;$('lbDel').disabled=memoryAction;paintFeature();refreshFeatured().catch(console.warn);
+  openId=id;$('lbMedia').textContent='Loading…';$('lbMedia').style.color='var(--deep)';$('lb').classList.add('open');
+  openMemory=i;$('lbDate').textContent=i.date?pretty(i.date):'Memory';$('lbNote').textContent=i.note||'No note yet.';$('lbEditor').hidden=true;$('lbDel').disabled=memoryAction;paintFeature();refreshFeatured().catch(console.warn);
   try{
     let u;
     if(i.provider==='google_drive')u=i.type==='video'?(await videoCall('google-drive-video-view',{photo_id:id})).playback_url:await driveImage(id);
@@ -500,7 +489,18 @@ async function openLB(id,selected=null){
 let lightboxUrl=null;
 function closeLB(){lightboxGeneration++;if(lightboxUrl)URL.revokeObjectURL(lightboxUrl);lightboxUrl=null;$('lb').classList.remove('open');$('lbMedia').innerHTML='';openId=null;openMemory=null;$('lbDel').disabled=memoryAction;paintFeature();}
 $('lbClose').onclick=closeLB;
-function setMemoryBusy(b){memoryAction=b;$('lbDel').disabled=b;$('lbClose').disabled=b;paintFeature();}
+async function writeMemoryNote(id,text,cid,owner){
+  if(session?.user.id!==owner||circleId!==cid)throw new Error('Account changed');
+  const {data,error}=await sb.from('photos').update({memory_note:text.trim()||null}).eq('id',id).eq('circle_id',cid).select('id').single();
+  if(error||!data)throw new Error(error?.message||'Note save not confirmed');
+}
+$('lbEdit').onclick=()=>{if(memoryAction||!openMemory)return;$('lbNoteIn').value=openMemory.note||'';$('lbEditor').hidden=false;$('lbNoteIn').focus()};
+$('lbNoteCancel').onclick=()=>{$('lbEditor').hidden=true};
+$('lbNoteSave').onclick=async()=>{
+  const i=openMemory,cid=circleId,owner=session?.user.id,text=$('lbNoteIn').value.trim();if(!i||memoryAction||!owner)return;
+  setMemoryBusy(true);try{await writeMemoryNote(i.id,text,cid,owner);if(openMemory===i&&session?.user.id===owner&&circleId===cid){i.note=text;$('lbNote').textContent=text||'No note yet.';$('lbEditor').hidden=true;await refreshNow();}}catch(e){alert(e.message)}finally{setMemoryBusy(false)}
+};
+function setMemoryBusy(b){memoryAction=b;$('lbDel').disabled=b;$('lbClose').disabled=b;$('lbEdit').disabled=b;$('lbNoteSave').disabled=b;$('lbNoteCancel').disabled=b;paintFeature();}
 $('lbFeature').onclick=async()=>{
   const i=openMemory,cid=circleId,owner=session?.user.id;
   if(memoryAction||!featuredKnown||!i||i.type!=='video'||!cid||!owner)return;
@@ -547,13 +547,14 @@ async function saveNote(day,text,replace){
 }
 
 // ═══ 9) the + sheet ═══
+let letterMode=false;
 function openSheet(o={}){
-  pending=[];editDate=o.edit||null;
+  pending=[];editDate=o.edit||null;letterMode=!!o.letter||!!editDate;$('fileNotes').replaceChildren();$('noteIn').hidden=!letterMode;$('noteLabel').hidden=!letterMode;
   $('noteIn').value=editDate?(notes[editDate]||''):'';
   $('dateIn').value=editDate||'';
   $('dateIn').disabled=!!editDate;
-  $('photoPart').style.display=editDate?'none':'block';
-  $('sheetTitle').textContent=editDate?`Note for ${pretty(editDate)}`:'New memory';
+  $('photoPart').style.display=letterMode?'none':'block';
+  $('sheetTitle').textContent=editDate?`Note for ${pretty(editDate)}`:letterMode?'New letter':'New memory';
   $('pcount').textContent='';
   $('dateHint').textContent=editDate?'':'Leave empty to use the date your photo was taken (or today, for a note with no photo).';
   $('status').textContent='';
@@ -561,12 +562,14 @@ function openSheet(o={}){
   $('sheetWrap').classList.add('open');
 }
 function closeSheet(){$('sheetWrap').classList.remove('open');pending=[]}
-$('fab').onclick=()=>openSheet();
-$('cancel').onclick=closeSheet;
+$('fab').onclick=()=>{openSheet();if(activeTab==='calendar'&&selectedDay)$('dateIn').value=selectedDay};
+$('cancel').onclick=()=>{if(!$('save').disabled)closeSheet()};
 
 $('file').onchange=async e=>{
   pending=[...e.target.files];e.target.value='';
   $('pcount').textContent=pending.length?`${pending.length} selected`:'';
+  $('fileNotes').replaceChildren();
+  pending.forEach((f,i)=>{const wrap=document.createElement('div');wrap.className='file-note';const label=document.createElement('label');label.textContent=f.name+' — optional note';label.htmlFor='fileNote'+i;const t=document.createElement('textarea');t.id=label.htmlFor;t.maxLength=2000;t.rows=3;t.placeholder='What made this moment special?';wrap.append(label,t);$('fileNotes').append(wrap)});
   if(!pending.length)return;
   const ds=[...new Set(await Promise.all(pending.map(async f=>key(await photoDate(f)))))].sort();
   if(ds.length===1){
@@ -574,7 +577,7 @@ $('file').onchange=async e=>{
     $('dateHint').textContent=`Taken from your photos (${pretty(ds[0])}). You can change it.`;
   }else{
     $('dateIn').value='';
-    $('dateHint').textContent=`These photos are from ${ds.length} different days, so each keeps its own date. Your note will go on ${pretty(ds[0])}, or pick a date above.`;
+    $('dateHint').textContent=`These photos are from ${ds.length} different days, so each keeps its own date. Each file has its own note; pick a date above to override all dates.`;
   }
 };
 
@@ -665,7 +668,7 @@ async function uploadDriveVideo(file,date){
 }
 
 $('save').onclick=async()=>{
-  const text=$('noteIn').value.trim(),ov=$('dateIn').value;
+  const text=letterMode?$('noteIn').value.trim():'',ov=$('dateIn').value;const owner=session?.user.id,cid=circleId;
 
   if(editDate){
     $('save').disabled=true;
@@ -673,23 +676,21 @@ $('save').onclick=async()=>{
     if(r&&r.error){alert('Could not save the note: '+r.error.message);$('save').disabled=false;return}
     closeSheet();refreshNow();return;
   }
-  if(!pending.length&&!text){$('status').textContent='Add a photo or write a note first.';return}
+  if(!pending.length&&!text){$('status').textContent='Choose media or write a letter first.';return}
 
   $('save').disabled=true;
   let n=0,failed=0;const dates=[],failures=[];
-  for(const f of pending){
+  for(const [idx,f] of pending.entries()){
     $('status').textContent=`Uploading ${++n} of ${pending.length}…`;
     try{
       const vid=f.type.startsWith('video/');
       const d=ov?new Date(ov+'T12:00:00'):await photoDate(f);
       const date=key(d);
-      if(vid){
-        await uploadDriveVideo(f,date);
-      }else{
-        // Preserve original bytes, MIME type and filename on Drive.
-        await uploadDrivePhoto(f,date,f.name);
-      }
+      if(session?.user.id!==owner||circleId!==cid)throw new Error('Account changed');
+      const note=$('fileNote'+idx)?.value.trim()||'';
+      const id=vid?await uploadDriveVideo(f,date):await uploadDrivePhoto(f,date,f.name);
       dates.push(date);delete cache[date.slice(0,7)];
+      if(note){try{await writeMemoryNote(id,note,cid,owner)}catch(e){failed++;failures.push(`${f.name}: media saved; note not confirmed. Edit the existing memory, do not reupload. ${e.message}`)}}
     }catch(err){failed++;failures.push(`${f.name}: ${err.message||err}`);console.error(err)}
   }
   const noteDate=ov||dates.sort()[0]||key(new Date());
@@ -700,7 +701,7 @@ $('save').onclick=async()=>{
   }
   if(failed)alert(`${failed} item(s) could not be confirmed.\n${failures.join('\n')}\nCheck the gallery before selecting failed photos again.`);
   view=new Date(+noteDate.slice(0,4),+noteDate.slice(5,7)-1,1);
-  closeSheet();refreshNow();
+  closeSheet();if(session?.user.id===owner&&circleId===cid){if(!letterMode){showTab('calendar',false);selectedDay=noteDate;}refreshNow();}
 };
 
 // ═══ 10) one-time move of the Step 1 photos (kept only on this phone) into the cloud ═══
@@ -804,7 +805,7 @@ sb.auth.onAuthStateChange((ev)=>{
     stopLive();monthRequest++;
     closeLB();closeSheet();clearDriveUrls();
     session=null;circleId=null;circleCode=null;entered=false;featuredId=null;featuredKnown=false;featureRequest++;paintFeature();
-    items=[];notes={};urls={};for(const k in cache)delete cache[k];
+    selectedDay=null;items=[];notes={};urls={};for(const k in cache)delete cache[k];
     render();showAuth();
   }
 });
