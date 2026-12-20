@@ -101,7 +101,7 @@ main{max-width:640px;margin:0 auto;padding:16px}
 <main>
 <section id="homePanel">
 <div class="home-intro"><p class="small" id="homeDate"></p><h2>Our little corner.</h2><p>A place for everything that is us.</p></div>
-<div class="hero"><p class="small">Our story</p><h2 id="duration">Together, in time.</h2><p>One memory at a time.</p></div>
+<div class="hero"><p class="small">Our story</p><h2 id="duration">Together, in time.</h2><p id="celebration">One memory at a time.</p><p id="nextCelebration" class="hint"></p></div>
 <div class="section-head"><h2 id="homeMonth"></h2><button class="edit" data-tab="calendar">View calendar</button></div>
 </section>
 <div id="calendarPanel" class="card">
@@ -111,7 +111,7 @@ main{max-width:640px;margin:0 auto;padding:16px}
   <section id="homeExtras"><div class="section-head"><h2>Recent memories</h2><button class="edit" data-tab="calendar">See all</button></div><div id="recent" class="grid"></div><div class="shortcuts"><button data-tab="letters"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 6 9 7 9-7"/></svg><strong>Love letters</strong><span class="home-sub">Words worth keeping.</span></button><button id="storyBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></svg><strong>Our story</strong><span class="home-sub">A message worth keeping.</span></button></div></section>
   <div id="gallery" hidden></div>
   <section id="lettersPanel" hidden><div class="section-head"><h2>Letters & notes</h2><button class="edit" id="newLetter">+ Write</button></div><p class="home-sub">Your shared daily notes for the selected month.</p><div id="letterList"></div></section>
-  <section id="usPanel" hidden><div class="hero"><p class="small">Interlude</p><h2>Just us.</h2><p>A little pause in a busy world.</p></div></section>
+  <section id="usPanel" hidden><div class="hero"><p class="small">Interlude</p><h2>Just us.</h2><p>A little pause in a busy world.</p></div><div class="card"><h2>Our anniversary</h2><p id="anniversaryDisplay"></p><button class="edit" id="editAnniversary" hidden>Set anniversary date</button></div></section>
   <div class="tools" id="toolsPanel" hidden>
     <button class="edit" id="syncBtn" style="display:none"></button>
     <button class="edit" id="circleBtn">Our circle</button>
@@ -152,6 +152,7 @@ main{max-width:640px;margin:0 auto;padding:16px}
 </div>
 
 <!-- sign in / create account -->
+<div class="overlay" id="anniversaryWrap"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="annTitle"><p class="small">Our story</p><h2 id="annTitle">When did our story begin?</h2><p class="hint">Enter the original date you officially became a couple, including the year. This is your anniversary date.</p><label class="lbl" for="anniversaryIn">Our anniversary date</label><input type="date" id="anniversaryIn"><p class="hint">Your monthsary falls on the same day each month, or the last day of shorter months. A February 29 anniversary is celebrated on February 28 in non-leap years.</p><p class="hint" id="anniversaryMsg" role="status"></p><div class="row"><button class="btn ghost" id="anniversaryCancel">Cancel</button><button class="btn main" id="anniversarySave">Begin our story</button></div><button class="edit" id="anniversaryOut">Sign out</button></div></div>
 <div class="overlay" id="authWrap">
   <div class="sheet">
     <p class="small">Interlude</p>
@@ -311,9 +312,9 @@ function queueLive(){
 async function flushLive(){
   liveTimer=null;
   if(!liveDirty||!entered||!session||!circleId||document.hidden||liveBusy)return;
-  if(['sheetWrap','lb','circleWrap','authWrap'].some(id=>$(id).classList.contains('open'))||$('syncBtn').disabled)return;
+  if(['sheetWrap','lb','circleWrap','authWrap','anniversaryWrap'].some(id=>$(id).classList.contains('open'))||$('syncBtn').disabled)return;
   liveDirty=false;liveBusy=true;
-  try{await Promise.all([loadMonth(0),refreshFeatured()])}catch(e){console.warn('Memory refresh failed',e);liveDirty=true}
+  try{await Promise.all([loadMonth(0),refreshFeatured(),refreshAnniversary()])}catch(e){console.warn('Memory refresh failed',e);liveDirty=true}
   finally{liveBusy=false}
 }
 function startLive(){
@@ -328,7 +329,7 @@ function startLive(){
     }
   }
   channel.on('postgres_changes',{event:'UPDATE',schema:'public',table:'circles',filter:'id=eq.'+circleId},()=>{
-    if(liveChannel===channel){refreshFeatured().catch(console.warn);queueLive();}
+    if(liveChannel===channel){refreshFeatured().catch(console.warn);refreshAnniversary().catch(console.warn);queueLive();}
   });
   liveChannel=channel;
   channel.subscribe(status=>{
@@ -381,7 +382,17 @@ const refreshNow=()=>{delete cache[mkey(view)];return loadMonth(0)};
 
 let activeTab='home',selectedDay=null;
 // Set an exact relationship start date (YYYY-MM-DD) once confirmed.
-const RELATIONSHIP_START='2025-12-21';
+let anniversaryDate=null,creatorId=null,anniversaryKnown=false,annRequest=0,annMode='setup';
+function relationshipToday(){const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const get=t=>parts.find(p=>p.type===t).value;return `${get('year')}-${get('month')}-${get('day')}`;}
+function anniversaryAt(start,n){const [y,m,d]=start.split('-').map(Number);const a=new Date(Date.UTC(y,m-1+n,1));const last=new Date(Date.UTC(a.getUTCFullYear(),a.getUTCMonth()+1,0)).getUTCDate();a.setUTCDate(Math.min(d,last));return a.toISOString().slice(0,10);}
+function relationshipStats(start,today){const [y,m]=start.split('-').map(Number),[ty,tm]=today.split('-').map(Number);let n=(ty-y)*12+tm-m;if(today<start)return null;if(anniversaryAt(start,n)>today)n--;const anchor=anniversaryAt(start,n);return {years:Math.floor(n/12),months:n%12,days:(Date.parse(today)-Date.parse(anchor))/86400000,celebrate:anchor===today&&n>0,yearly:n%12===0,next:anniversaryAt(start,n+1),nextYear:anniversaryAt(start,(Math.floor(n/12)+1)*12)};}
+function dateLabel(d){return new Date(d+'T00:00:00Z').toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric',timeZone:'UTC'});}
+function paintRelationship(){const today=relationshipToday(),stats=anniversaryDate&&relationshipStats(anniversaryDate,today);const own=anniversaryKnown&&!!session&&creatorId===session.user.id;$('editAnniversary').hidden=!own;$('editAnniversary').textContent=anniversaryDate?'Edit anniversary date':'Set anniversary date';$('anniversaryDisplay').textContent=anniversaryDate?dateLabel(anniversaryDate):anniversaryKnown?'Waiting for the circle creator to set your date.':'Loading anniversary…';$('duration').textContent=stats?[[stats.years,'year'],[stats.months,'month'],[stats.days,'day']].filter(x=>x[0]).map(([n,u])=>`${n} ${u}${n===1?'':'s'}`).join(', ')||'Our first day':anniversaryKnown?'Our story begins here.':'Together, in time.';$('celebration').textContent=stats?.celebrate?(stats.yearly?'Happy anniversary, love!':'Happy monthsary, love!'):'One memory at a time.';$('nextCelebration').textContent=stats?`Next monthsary: ${dateLabel(stats.next)} · Next anniversary: ${dateLabel(stats.nextYear)}`:'';}
+async function refreshAnniversary(){const cid=circleId,uid=session?.user.id,r=++annRequest;if(!cid||!uid)return false;const {data,error}=await sb.from('circles').select('anniversary_date,created_by').eq('id',cid).single();if(r!==annRequest||cid!==circleId||uid!==session?.user.id)return false;if(error)return false;anniversaryDate=data.anniversary_date;creatorId=data.created_by;anniversaryKnown=true;paintRelationship();return true;}
+function showAnniversary(mode){annMode=mode;$('anniversaryIn').max=relationshipToday();$('anniversaryIn').value=anniversaryDate||'';$('anniversaryMsg').textContent='';$('annTitle').textContent=mode==='edit'?'Edit our anniversary':'When did our story begin?';$('anniversarySave').textContent=mode==='edit'?'Save date':'Begin our story';$('anniversaryCancel').hidden=mode!=='edit';$('anniversaryWrap').classList.add('open');}
+$('editAnniversary').onclick=()=>showAnniversary('edit');$('anniversaryCancel').onclick=()=>$('anniversaryWrap').classList.remove('open');$('anniversaryOut').onclick=()=>sb.auth.signOut();
+$('anniversarySave').onclick=async()=>{const date=$('anniversaryIn').value,cid=circleId,uid=session?.user.id;if(!date||date>relationshipToday()){$('anniversaryMsg').textContent='Choose a valid date that is not in the future.';return;}if(!uid||creatorId!==uid)return;$('anniversarySave').disabled=true;try{const {error}=await sb.rpc('set_anniversary_date',{p_circle_id:cid,p_anniversary_date:date});if(cid!==circleId||uid!==session?.user.id)return;if(error)throw error;annRequest++;anniversaryDate=date;anniversaryKnown=true;paintRelationship();$('anniversaryWrap').classList.remove('open');if(annMode==='new')await showCircleInfo(true);else if(!entered)await enterApp();}catch(e){$('anniversaryMsg').textContent=e.message||'Could not save date. Please retry.';}finally{$('anniversarySave').disabled=false;}};
+setInterval(paintRelationship,60000);
 function showTab(tab,fetchMonth=true){
   if(tab!==activeTab)selectedDay=null;
   activeTab=tab;
@@ -398,11 +409,7 @@ function drawDashboard(){
   $('title').textContent=['calendar','letters'].includes(activeTab)?`${MN[view.getMonth()]} ${view.getFullYear()}`:'interlude.';
   $('homeMonth').textContent=`${MN[view.getMonth()]} ${view.getFullYear()}`;
   $('homeDate').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
-  const start=new Date(RELATIONSHIP_START+'T00:00:00'),now=new Date();
-  let months=Math.max(0,(now.getFullYear()-start.getFullYear())*12+now.getMonth()-start.getMonth()-(now.getDate()<21?1:0));
-  const anchor=new Date(2025,11+months,21),utc=d=>Date.UTC(d.getFullYear(),d.getMonth(),d.getDate());
-  const days=Math.max(0,(utc(now)-utc(anchor))/86400000),years=Math.floor(months/12);
-  $('duration').textContent=[years?`${years} year${years===1?'':'s'}`:'',months%12?`${months%12} month${months%12===1?'':'s'}`:'',days?`${days} day${days===1?'':'s'}`:''].filter(Boolean).join(', ')||'Our first day';
+  paintRelationship();
 
   const recent=[...items].sort((a,b)=>b.date.localeCompare(a.date)||String(b.added).localeCompare(String(a.added))).slice(0,3);
   $('recent').innerHTML=recent.length?recent.map(i=>`<div>${i.provider==='google_drive'&&i.type==='video'?`<button class="tile" data-id="${i.id}">▶ Video</button>`:i.provider==='google_drive'?`<button class="tile" data-id="${i.id}" data-drive-tile>Loading…</button>`:i.type==='video'?`<div class="tile vid" data-id="${i.id}"><video src="${urls[i.path]||''}#t=0.1" preload="metadata" muted playsinline></video><span>▶</span></div>`:`<img class="tile" loading="lazy" data-id="${i.id}" src="${urls[i.thumb||i.path]||''}" alt="Memory">`}<p class="home-sub">${pretty(i.date)}</p></div>`).join(''):'<p class="home-sub" style="grid-column:1/-1">No memories this month yet.</p>';
@@ -804,7 +811,7 @@ sb.auth.onAuthStateChange((ev)=>{
   if(ev==='SIGNED_OUT'){
     stopLive();monthRequest++;
     closeLB();closeSheet();clearDriveUrls();
-    session=null;circleId=null;circleCode=null;entered=false;featuredId=null;featuredKnown=false;featureRequest++;paintFeature();
+    annRequest++;anniversaryDate=null;creatorId=null;anniversaryKnown=false;$('anniversaryWrap').classList.remove('open');session=null;circleId=null;circleCode=null;entered=false;featuredId=null;featuredKnown=false;featureRequest++;paintFeature();
     selectedDay=null;items=[];notes={};urls={};for(const k in cache)delete cache[k];
     render();showAuth();
   }
@@ -839,7 +846,7 @@ async function enterApp(){
   entered=true;
   showTab("home",false);
   startLive();
-  await Promise.all([loadMonth(0),refreshFeatured()]);
+  await Promise.all([loadMonth(0),refreshFeatured(),refreshAnniversary()]);
   checkLocal();
 }
 async function start(){
@@ -852,6 +859,8 @@ async function start(){
   }
   if(!circle){showCircleChoose();return}
   circleId=circle.id;circleCode=circle.code;
+  await refreshAnniversary();
+  if(anniversaryKnown&&!anniversaryDate&&creatorId===session?.user.id){showAnniversary('setup');return;}
   enterApp();
 }
 $('makeCircle').onclick=async()=>{
@@ -860,7 +869,7 @@ $('makeCircle').onclick=async()=>{
   $('makeCircle').disabled=false;
   if(error){$('circleMsg').textContent=error.message;return}
   circleId=data.id;circleCode=data.join_code;entered=false;
-  showCircleInfo(true);
+  creatorId=session.user.id;anniversaryDate=null;anniversaryKnown=true;$('circleWrap').classList.remove('open');showAnniversary('new');
 };
 $('joinBtn').onclick=async()=>{
   const code=$('codeIn').value.trim();
@@ -906,7 +915,7 @@ if ('serviceWorker' in navigator) {
   updateButton.style.cssText = 'background:#5489bf;color:white;border:0;border-radius:8px;padding:8px 12px;font:inherit;cursor:pointer';
   banner.append(message, updateButton);
   document.body.append(banner);
-  const busy = () => ['sheetWrap','lb','circleWrap','authWrap'].some(id => $(id).classList.contains('open')) ||
+  const busy = () => ['sheetWrap','lb','circleWrap','authWrap','anniversaryWrap'].some(id => $(id).classList.contains('open')) ||
     ['syncBtn','authBtn','makeCircle','joinBtn'].some(id => $(id).disabled);
   function showUpdate() {
     banner.style.display = !document.hidden && !busy() && (registration?.waiting || controllerChanged) ? 'block' : 'none';
