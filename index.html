@@ -94,13 +94,13 @@ main{max-width:640px;margin:0 auto;padding:16px}
 <body>
 
 <header>
-  <div><p class="small">A private space for two</p><h1 class="brand" id="title">interlude.</h1></div>
+  <div><h1 class="brand" id="title">Home</h1></div>
   <div class="nav"><button id="prev">‹</button><button id="next">›</button></div>
 </header>
 
 <main>
 <section id="homePanel">
-<div class="home-intro"><p class="small" id="homeDate"></p><h2>Our little corner.</h2><p>A place for everything that is us.</p></div>
+<div class="home-intro"><p class="small" id="homeDate"></p><h2>Interlude</h2><p>Memories of us</p></div>
 <div class="hero"><p class="small">Our story</p><h2 id="duration">Together, in time.</h2><p id="celebration">One memory at a time.</p><p id="nextCelebration" class="hint"></p></div>
 <div class="section-head"><h2 id="homeMonth"></h2><button class="edit" data-tab="calendar">View calendar</button></div>
 </section>
@@ -387,7 +387,7 @@ function relationshipToday(){const parts=new Intl.DateTimeFormat('en-CA',{timeZo
 function anniversaryAt(start,n){const [y,m,d]=start.split('-').map(Number);const a=new Date(Date.UTC(y,m-1+n,1));const last=new Date(Date.UTC(a.getUTCFullYear(),a.getUTCMonth()+1,0)).getUTCDate();a.setUTCDate(Math.min(d,last));return a.toISOString().slice(0,10);}
 function relationshipStats(start,today){const [y,m]=start.split('-').map(Number),[ty,tm]=today.split('-').map(Number);let n=(ty-y)*12+tm-m;if(today<start)return null;if(anniversaryAt(start,n)>today)n--;const anchor=anniversaryAt(start,n);return {years:Math.floor(n/12),months:n%12,days:(Date.parse(today)-Date.parse(anchor))/86400000,celebrate:anchor===today&&n>0,yearly:n%12===0,next:anniversaryAt(start,n+1),nextYear:anniversaryAt(start,(Math.floor(n/12)+1)*12)};}
 function dateLabel(d){return new Date(d+'T00:00:00Z').toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric',timeZone:'UTC'});}
-function paintRelationship(){const today=relationshipToday(),stats=anniversaryDate&&relationshipStats(anniversaryDate,today);const own=anniversaryKnown&&!!session&&creatorId===session.user.id;$('editAnniversary').hidden=!own;$('editAnniversary').textContent=anniversaryDate?'Edit anniversary date':'Set anniversary date';$('anniversaryDisplay').textContent=anniversaryDate?dateLabel(anniversaryDate):anniversaryKnown?'Waiting for the circle creator to set your date.':'Loading anniversary…';$('duration').textContent=stats?[[stats.years,'year'],[stats.months,'month'],[stats.days,'day']].filter(x=>x[0]).map(([n,u])=>`${n} ${u}${n===1?'':'s'}`).join(', ')||'Our first day':anniversaryKnown?'Our story begins here.':'Together, in time.';$('celebration').textContent=stats?.celebrate?(stats.yearly?'Happy anniversary, love!':'Happy monthsary, love!'):'One memory at a time.';$('nextCelebration').textContent=stats?`Next monthsary: ${dateLabel(stats.next)} · Next anniversary: ${dateLabel(stats.nextYear)}`:'';}
+function paintRelationship(){const today=relationshipToday(),stats=anniversaryDate&&relationshipStats(anniversaryDate,today);const own=anniversaryKnown&&!!session&&creatorId===session.user.id;$('editAnniversary').hidden=!own;$('editAnniversary').textContent=anniversaryDate?'Edit anniversary date':'Set anniversary date';$('anniversaryDisplay').textContent=anniversaryDate?dateLabel(anniversaryDate):anniversaryKnown?'Waiting for the circle creator to set your date.':'Loading anniversary…';$('duration').textContent=stats?[[stats.years,'year'],[stats.months,'month'],[stats.days,'day']].filter(x=>x[0]).map(([n,u])=>`${n} ${u}${n===1?'':'s'}`).join(', ')||'Our first day':anniversaryKnown?'Our story begins here.':'Together, in time.';$('celebration').textContent=stats?.celebrate?(stats.yearly?'Happy anniversary, baby!':'Happy monthsary, love!'):'One memory at a time.';$('nextCelebration').textContent=stats?`Next monthsary: ${dateLabel(stats.next)} · Next anniversary: ${dateLabel(stats.nextYear)}`:'';}
 async function refreshAnniversary(){const cid=circleId,uid=session?.user.id,r=++annRequest;if(!cid||!uid)return false;const {data,error}=await sb.from('circles').select('anniversary_date,created_by').eq('id',cid).single();if(r!==annRequest||cid!==circleId||uid!==session?.user.id)return false;if(error)return false;anniversaryDate=data.anniversary_date;creatorId=data.created_by;anniversaryKnown=true;paintRelationship();return true;}
 function showAnniversary(mode){annMode=mode;$('anniversaryIn').max=relationshipToday();$('anniversaryIn').value=anniversaryDate||'';$('anniversaryMsg').textContent='';$('annTitle').textContent=mode==='edit'?'Edit our anniversary':'When did our story begin?';$('anniversarySave').textContent=mode==='edit'?'Save date':'Begin our story';$('anniversaryCancel').hidden=mode!=='edit';$('anniversaryWrap').classList.add('open');}
 $('editAnniversary').onclick=()=>showAnniversary('edit');$('anniversaryCancel').onclick=()=>$('anniversaryWrap').classList.remove('open');$('anniversaryOut').onclick=()=>sb.auth.signOut();
