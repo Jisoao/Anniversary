@@ -146,7 +146,7 @@ main{max-width:640px;margin:0 auto;padding:16px}
 </div>
 
 <div class="overlay" id="lb">
-  <div class="lb-top"><button id="lbDel">Delete</button><button id="lbClose">Close</button></div>
+  <div class="lb-top"><button id="lbDel">Delete</button><button id="lbFeature" hidden>Set as Our Story</button><button id="lbClose">Close</button></div>
   <div id="lbMedia"></div>
 </div>
 
@@ -282,7 +282,21 @@ async function photoDate(f){
 
 
 let liveChannel=null, liveTimer=null, liveDirty=false, liveBusy=false;
-let monthRequest=0;
+let monthRequest=0, featuredId=null, featuredKnown=false, featureRequest=0, openMemory=null, memoryAction=false;
+function paintFeature(){
+  $('storyBtn').querySelector('.home-sub').textContent=featuredKnown&&featuredId?'Watch our featured video.':'A message worth keeping.';
+  $('lbFeature').hidden=openMemory?.type!=='video';
+  $('lbFeature').disabled=memoryAction||!featuredKnown;
+  $('lbFeature').textContent=featuredId===openMemory?.id?'Remove from Our Story':'Set as Our Story';
+}
+async function refreshFeatured(){
+  const owner=session?.user.id,cid=circleId,request=++featureRequest;
+  if(!owner||!cid)return false;
+  const {data,error}=await sb.from('circles').select('featured_video_id').eq('id',cid).single();
+  if(request!==featureRequest||session?.user.id!==owner||circleId!==cid)return false;
+  if(error){featuredKnown=false;paintFeature();return false;}
+  featuredId=data.featured_video_id;featuredKnown=true;paintFeature();return true;
+}
 function stopLive(){
   clearTimeout(liveTimer);liveTimer=null;liveDirty=false;
   if(liveChannel){const old=liveChannel;liveChannel=null;sb.removeChannel(old);}
@@ -298,7 +312,7 @@ async function flushLive(){
   if(!liveDirty||!entered||!session||!circleId||document.hidden||liveBusy)return;
   if(['sheetWrap','lb','circleWrap','authWrap'].some(id=>$(id).classList.contains('open'))||$('syncBtn').disabled)return;
   liveDirty=false;liveBusy=true;
-  try{await loadMonth(0)}catch(e){console.warn('Memory refresh failed',e);liveDirty=true}
+  try{await Promise.all([loadMonth(0),refreshFeatured()])}catch(e){console.warn('Memory refresh failed',e);liveDirty=true}
   finally{liveBusy=false}
 }
 function startLive(){
@@ -312,6 +326,9 @@ function startLive(){
       });
     }
   }
+  channel.on('postgres_changes',{event:'UPDATE',schema:'public',table:'circles',filter:'id=eq.'+circleId},()=>{
+    if(liveChannel===channel){refreshFeatured().catch(console.warn);queueLive();}
+  });
   liveChannel=channel;
   channel.subscribe(status=>{
     if(liveChannel===channel&&status==='SUBSCRIBED')queueLive();
@@ -396,10 +413,14 @@ $('newLetter').onclick=()=>openSheet();;
 $('storyBtn').onclick=async()=>{
   const owner=session?.user.id,cid=circleId;
   if(!owner||!cid)return;
-  const {data,error}=await sb.from('photos').select('id,path,kind,storage_provider').eq('circle_id',cid).eq('kind','video').eq('storage_provider','google_drive').eq('taken_on','2026-12-21').eq('name','Anniversary.mp4').order('added_at',{ascending:false}).limit(1).maybeSingle();
-  if(session?.user.id!==owner||circleId!==cid)return;
-  if(error||!data){alert(error?'Unable to load our story.':'Our story is coming soon.');return;}
-  openLB(data.id,{id:data.id,path:data.path,type:data.kind,provider:data.storage_provider});
+  try{
+    if(!await refreshFeatured())throw new Error('Unable to load Our Story. Please retry.');
+    if(!featuredId){alert('Our story is coming soon. Open a video and choose Set as Our Story.');return;}
+    const {data,error}=await sb.from('photos').select('id,path,thumb_path,kind,storage_provider').eq('circle_id',cid).eq('kind','video').eq('id',featuredId).maybeSingle();
+    if(session?.user.id!==owner||circleId!==cid)return;
+    if(error||!data)throw new Error('Featured video unavailable.');
+    openLB(data.id,{id:data.id,path:data.path,thumb:data.thumb_path,type:data.kind,provider:data.storage_provider||'supabase'});
+  }catch(e){alert(e.message);}
 };
 
 // ═══ 5) draw the screen ═══
@@ -462,7 +483,7 @@ async function openLB(id,selected=null){
   const i=selected||items.find(x=>x.id===id);if(!i)return;
   closeLB();const generation=lightboxGeneration;
   openId=id;$('lbMedia').textContent='Loading…';$('lbMedia').style.color='white';$('lb').classList.add('open');
-  $('lbDel').disabled=i.provider==='google_drive';
+  openMemory=i;$('lbDel').disabled=memoryAction;paintFeature();refreshFeatured().catch(console.warn);
   try{
     let u;
     if(i.provider==='google_drive')u=i.type==='video'?(await videoCall('google-drive-video-view',{photo_id:id})).playback_url:await driveImage(id);
@@ -477,15 +498,39 @@ async function openLB(id,selected=null){
   }catch(e){if(generation===lightboxGeneration)$('lbMedia').textContent=e.message||'Photo unavailable';}
 }
 let lightboxUrl=null;
-function closeLB(){lightboxGeneration++;if(lightboxUrl)URL.revokeObjectURL(lightboxUrl);lightboxUrl=null;$('lb').classList.remove('open');$('lbMedia').innerHTML='';openId=null;$('lbDel').disabled=false;}
+function closeLB(){lightboxGeneration++;if(lightboxUrl)URL.revokeObjectURL(lightboxUrl);lightboxUrl=null;$('lb').classList.remove('open');$('lbMedia').innerHTML='';openId=null;openMemory=null;$('lbDel').disabled=memoryAction;paintFeature();}
 $('lbClose').onclick=closeLB;
+function setMemoryBusy(b){memoryAction=b;$('lbDel').disabled=b;$('lbClose').disabled=b;paintFeature();}
+$('lbFeature').onclick=async()=>{
+  const i=openMemory,cid=circleId,owner=session?.user.id;
+  if(memoryAction||!featuredKnown||!i||i.type!=='video'||!cid||!owner)return;
+  const target=featuredId===i.id?null:i.id;
+  if(!confirm(target?'Set this video as Our Story for both of you?':'Remove this video from Our Story? The memory will be kept.'))return;
+  setMemoryBusy(true);
+  try{
+    const {error}=await sb.rpc('set_featured_video',{p_circle_id:cid,p_video_id:target});
+    if(error)throw error;
+    if(session?.user.id===owner&&circleId===cid){await refreshFeatured();alert(target?'Our Story updated.':'Removed from Our Story.');}
+  }catch(e){alert(e.message||'Unable to update Our Story.');}
+  finally{setMemoryBusy(false);}
+};
 $('lbDel').onclick=async()=>{
-  const i=items.find(x=>x.id===openId);
-  if(i?.provider==='google_drive'){alert('Google Drive deletion is not enabled yet.');return}
-  if(!i||!confirm('Delete this memory? It will disappear for both of you.'))return;
-  await sb.storage.from(BUCKET).remove([i.path,i.thumb].filter(Boolean));
-  await sb.from('photos').delete().eq('id',i.id);
-  closeLB();refreshNow();
+  const i=openMemory,cid=circleId,owner=session?.user.id;
+  if(memoryAction||!i||!cid||!owner)return;
+  if(!confirm(i.provider==='google_drive'?'Delete this memory for both of you? The file will be moved to Google Drive trash.':'Delete this memory for both of you?'))return;
+  setMemoryBusy(true);
+  try{
+    if(i.provider==='google_drive'){
+      const result=await videoCall('google-drive-delete',{photo_id:i.id});
+      if(!result.drive_trashed||!result.database_deleted)throw new Error('Deletion could not be confirmed.');
+    }else{
+      const {error}=await sb.storage.from(BUCKET).remove([i.path,i.thumb].filter(Boolean));if(error)throw error;
+      const {data,error:dbError}=await sb.from('photos').delete().eq('id',i.id).eq('circle_id',cid).select('id');
+      if(dbError||data?.length!==1)throw new Error('Storage removal completed, but database deletion could not be confirmed.');
+    }
+    if(session?.user.id===owner&&circleId===cid){closeLB();for(const k in cache)delete cache[k];await Promise.all([refreshNow(),refreshFeatured()]);}
+  }catch(e){alert((e.message||'Deletion could not be confirmed.')+' Check the gallery before retrying.');queueLive();}
+  finally{setMemoryBusy(false);}
 };
 
 // ═══ 8) notes ═══
@@ -758,7 +803,7 @@ sb.auth.onAuthStateChange((ev)=>{
   if(ev==='SIGNED_OUT'){
     stopLive();monthRequest++;
     closeLB();closeSheet();clearDriveUrls();
-    session=null;circleId=null;circleCode=null;entered=false;
+    session=null;circleId=null;circleCode=null;entered=false;featuredId=null;featuredKnown=false;featureRequest++;paintFeature();
     items=[];notes={};urls={};for(const k in cache)delete cache[k];
     render();showAuth();
   }
@@ -793,7 +838,7 @@ async function enterApp(){
   entered=true;
   showTab("home",false);
   startLive();
-  await loadMonth(0);
+  await Promise.all([loadMonth(0),refreshFeatured()]);
   checkLocal();
 }
 async function start(){
