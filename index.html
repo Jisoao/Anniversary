@@ -255,9 +255,52 @@ async function photoDate(f){
   return new Date(f.lastModified);
 }
 
+
+let liveChannel=null, liveTimer=null, liveDirty=false, liveBusy=false;
+let monthRequest=0;
+function stopLive(){
+  clearTimeout(liveTimer);liveTimer=null;liveDirty=false;
+  if(liveChannel){const old=liveChannel;liveChannel=null;sb.removeChannel(old);}
+}
+function queueLive(){
+  if(!entered||!session||!circleId)return;
+  liveDirty=true;
+  for(const k in cache)cache[k].at=0;
+  if(liveTimer===null)liveTimer=setTimeout(flushLive,350);
+}
+async function flushLive(){
+  liveTimer=null;
+  if(!liveDirty||!entered||!session||!circleId||document.hidden||liveBusy)return;
+  if(['sheetWrap','lb','circleWrap','authWrap'].some(id=>$(id).classList.contains('open'))||$('syncBtn').disabled)return;
+  liveDirty=false;liveBusy=true;
+  try{await loadMonth(0)}catch(e){console.warn('Memory refresh failed',e);liveDirty=true}
+  finally{liveBusy=false}
+}
+function startLive(){
+  stopLive();
+  const filter='circle_id=eq.'+circleId;
+  const channel=sb.channel('memories:'+circleId);
+  for(const table of ['photos','notes']){
+    for(const event of ['INSERT','UPDATE']){
+      channel.on('postgres_changes',{event,schema:'public',table,filter},()=>{
+        if(liveChannel===channel)queueLive();
+      });
+    }
+  }
+  liveChannel=channel;
+  channel.subscribe(status=>{
+    if(liveChannel===channel&&status==='SUBSCRIBED')queueLive();
+  });
+}
+// Retry deferred refreshes after dialogs close; reconcile missed events and deletes.
+setInterval(()=>{if(liveDirty&&liveTimer===null)flushLive()},1000);
+setInterval(()=>{if(!document.hidden)queueLive()},30000);
+window.addEventListener('online',queueLive);
+
 // ═══ 4) cloud: load one month (photos + notes + temporary picture links) ═══
 async function loadMonth(maxAge=3000000){
   if(!session||!circleId)return;
+  const request=++monthRequest;
   const owner=session.user.id, currentCircle=circleId;
   const y=view.getFullYear(),m=view.getMonth(),mk=mkey(view);
   const c=cache[mk];
@@ -268,7 +311,7 @@ async function loadMonth(maxAge=3000000){
     sb.from('photos').select('*').eq('circle_id',circleId).gte('taken_on',first).lte('taken_on',last).order('added_at'),
     sb.from('notes').select('*').eq('circle_id',circleId).gte('day',first).lte('day',last)
   ]);
-  if(session?.user.id!==owner||circleId!==currentCircle||mkey(view)!==mk)return;
+  if(request!==monthRequest||session?.user.id!==owner||circleId!==currentCircle||mkey(view)!==mk)return;
   if(p.error||n.error){
     console.error(p.error||n.error);
     if(!c)$('gallery').innerHTML='<div class="empty">Couldn’t load right now.<br>Check your connection and reopen the app.</div>';
@@ -276,14 +319,17 @@ async function loadMonth(maxAge=3000000){
   }
   const its=p.data.map(r=>({id:r.id,date:r.taken_on,type:r.kind,path:r.path,thumb:r.thumb_path,added:r.added_at,provider:r.storage_provider||'supabase'}));
   const nts={};n.data.forEach(r=>nts[r.day]=r.body);
+  if(c&&items===c.items&&notes===c.notes&&JSON.stringify(c.items)===JSON.stringify(its)&&JSON.stringify(c.notes)===JSON.stringify(nts)&&c.signedAt&&Date.now()-c.signedAt<1800000){
+    c.at=Date.now();return;
+  }
   const paths=[...new Set(its.filter(i=>i.provider==='supabase').map(i=>i.type==='video'?i.path:(i.thumb||i.path)))];
   const u={};
   if(paths.length){
     const {data}=await sb.storage.from(BUCKET).createSignedUrls(paths,3600);
     (data||[]).forEach(d=>{if(d.signedUrl)u[d.path]=d.signedUrl});
   }
-  if(session?.user.id!==owner||circleId!==currentCircle||mkey(view)!==mk)return;
-  cache[mk]={items:its,notes:nts,urls:u,at:Date.now()};
+  if(request!==monthRequest||session?.user.id!==owner||circleId!==currentCircle||mkey(view)!==mk)return;
+  cache[mk]={items:its,notes:nts,urls:u,at:Date.now(),signedAt:Date.now()};
   if(mkey(view)!==mk)return;           // you already moved to another month
   items=its;notes=nts;urls=u;render();
 }
@@ -602,6 +648,7 @@ $('authBtn').onclick=async()=>{
 $('outBtn').onclick=async()=>{if(confirm('Sign out of Our Days on this phone?'))await sb.auth.signOut()};
 sb.auth.onAuthStateChange((ev)=>{
   if(ev==='SIGNED_OUT'){
+    stopLive();monthRequest++;
     closeLB();closeSheet();clearDriveUrls();
     session=null;circleId=null;circleCode=null;entered=false;
     items=[];notes={};urls={};for(const k in cache)delete cache[k];
@@ -636,6 +683,7 @@ async function showCircleInfo(first){
 async function enterApp(){
   $('circleWrap').classList.remove('open');
   entered=true;
+  startLive();
   await loadMonth(0);
   checkLocal();
 }
@@ -681,8 +729,7 @@ $('circleBtn').onclick=()=>{if(circleId)showCircleInfo(false)};
 // ═══ 13) start up ═══
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden||!session||!circleId)return;
-  if($('sheetWrap').classList.contains('open')||$('lb').classList.contains('open'))return;
-  loadMonth(30000);                                  // pick up what the other phone added
+  queueLive();
 });
 
 (async()=>{
