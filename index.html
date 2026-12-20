@@ -92,21 +92,21 @@ main{max-width:640px;margin:0 auto;padding:16px}
 <body>
 
 <header>
-  <div><h1 class="brand" id="title">interlude.</h1></div>
+  <div><p class="small">A private space for two</p><h1 class="brand" id="title">interlude.</h1></div>
   <div class="nav"><button id="prev">‹</button><button id="next">›</button></div>
 </header>
 
 <main>
 <section id="homePanel">
-<div class="home-intro"><p class="small" id="homeDate"></p><h2>Our little corner.</h2></div>
-<div class="hero"><p class="small">Our story</p><h2 id="duration">Together, in time.</h2></div>
+<div class="home-intro"><p class="small" id="homeDate"></p><h2>Our little corner.</h2><p>A place for everything that is us.</p></div>
+<div class="hero"><p class="small">Our story</p><h2 id="duration">Together, in time.</h2><p>One memory at a time.</p></div>
 <div class="section-head"><h2 id="homeMonth"></h2><button class="edit" data-tab="calendar">View calendar</button></div>
 </section>
 <div id="calendarPanel" class="card">
     <div class="cal" id="cal"></div>
     <div class="legend"><span><i style="background:var(--blue)"></i>Photos</span><span><i style="background:var(--soft)"></i>Note only</span></div>
   </div>
-  <section id="homeExtras"><div class="section-head"><h2>Recent memories</h2><button class="edit" data-tab="calendar">See all</button></div><div id="recent" class="grid"></div><div class="shortcuts"><button data-tab="letters"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 6 9 7 9-7"/></svg><strong>Love letters</strong><span class="home-sub">Words worth keeping.</span></button><button id="storyBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></svg><strong>Our story</strong><span class="home-sub">Coming soon.</span></button></div></section>
+  <section id="homeExtras"><div class="section-head"><h2>Recent memories</h2><button class="edit" data-tab="calendar">See all</button></div><div id="recent" class="grid"></div><div class="shortcuts"><button data-tab="letters"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 6 9 7 9-7"/></svg><strong>Love letters</strong><span class="home-sub">Words worth keeping.</span></button><button id="storyBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></svg><strong>Our story</strong><span class="home-sub">A message worth keeping.</span></button></div></section>
   <div id="gallery" hidden></div>
   <section id="lettersPanel" hidden><div class="section-head"><h2>Letters & notes</h2><button class="edit" id="newLetter">+ Write</button></div><p class="home-sub">Your shared daily notes for the selected month.</p><div id="letterList"></div></section>
   <section id="usPanel" hidden><div class="hero"><p class="small">Interlude</p><h2>Just us.</h2><p>A little pause in a busy world.</p></div></section>
@@ -363,7 +363,7 @@ const refreshNow=()=>{delete cache[mkey(view)];return loadMonth(0)};
 
 let activeTab='home';
 // Set an exact relationship start date (YYYY-MM-DD) once confirmed.
-const RELATIONSHIP_START='';
+const RELATIONSHIP_START='2025-12-21';
 function showTab(tab,fetchMonth=true){
   activeTab=tab;
   $('homePanel').hidden=tab!=='home';$('homeExtras').hidden=tab!=='home';
@@ -379,16 +379,28 @@ function drawDashboard(){
   $('title').textContent=['calendar','letters'].includes(activeTab)?`${MN[view.getMonth()]} ${view.getFullYear()}`:'interlude.';
   $('homeMonth').textContent=`${MN[view.getMonth()]} ${view.getFullYear()}`;
   $('homeDate').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
-  if(RELATIONSHIP_START){const start=new Date(RELATIONSHIP_START+'T00:00:00'),now=new Date();let months=(now.getFullYear()-start.getFullYear())*12+now.getMonth()-start.getMonth()-(now.getDate()<start.getDate()?1:0);$('duration').textContent=`${Math.max(0,months)} months together`;}
+  const start=new Date(RELATIONSHIP_START+'T00:00:00'),now=new Date();
+  let months=Math.max(0,(now.getFullYear()-start.getFullYear())*12+now.getMonth()-start.getMonth()-(now.getDate()<21?1:0));
+  const anchor=new Date(2025,11+months,21),utc=d=>Date.UTC(d.getFullYear(),d.getMonth(),d.getDate());
+  const days=Math.max(0,(utc(now)-utc(anchor))/86400000),years=Math.floor(months/12);
+  $('duration').textContent=[years?`${years} year${years===1?'':'s'}`:'',months%12?`${months%12} month${months%12===1?'':'s'}`:'',days?`${days} day${days===1?'':'s'}`:''].filter(Boolean).join(', ')||'Our first day';
+
   const recent=[...items].sort((a,b)=>b.date.localeCompare(a.date)||String(b.added).localeCompare(String(a.added))).slice(0,3);
-  $('recent').innerHTML=recent.length?recent.map(i=>`<div>${i.provider==='google_drive'?`<button class="tile" data-id="${i.id}" data-drive-tile>Loading…</button>`:i.type==='video'?`<div class="tile vid" data-id="${i.id}"><video src="${urls[i.path]||''}#t=0.1" preload="metadata" muted playsinline></video><span>▶</span></div>`:`<img class="tile" loading="lazy" data-id="${i.id}" src="${urls[i.thumb||i.path]||''}" alt="Memory">`}<p class="home-sub">${pretty(i.date)}</p></div>`).join(''):'<p class="home-sub" style="grid-column:1/-1">No memories this month yet.</p>';
+  $('recent').innerHTML=recent.length?recent.map(i=>`<div>${i.provider==='google_drive'&&i.type==='video'?`<button class="tile" data-id="${i.id}">▶ Video</button>`:i.provider==='google_drive'?`<button class="tile" data-id="${i.id}" data-drive-tile>Loading…</button>`:i.type==='video'?`<div class="tile vid" data-id="${i.id}"><video src="${urls[i.path]||''}#t=0.1" preload="metadata" muted playsinline></video><span>▶</span></div>`:`<img class="tile" loading="lazy" data-id="${i.id}" src="${urls[i.thumb||i.path]||''}" alt="Memory">`}<p class="home-sub">${pretty(i.date)}</p></div>`).join(''):'<p class="home-sub" style="grid-column:1/-1">No memories this month yet.</p>';
   $('letterList').innerHTML=Object.keys(notes).sort().reverse().map(k=>`<div class="day-head"><h3>${pretty(k)}</h3></div><div class="note-box"><p>${esc(notes[k])}</p><button class="edit" data-edit="${k}">Edit note</button></div>`).join('')||'<div class="empty">No notes this month yet.</div>';
 }
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
 $('recent').onclick=e=>{const t=e.target.closest('[data-id]');if(t)openLB(t.dataset.id)};
 $('letterList').onclick=e=>{const t=e.target.closest('[data-edit]');if(t)openSheet({edit:t.dataset.edit})};
 $('newLetter').onclick=()=>openSheet();;
-$('storyBtn').onclick=()=>alert('Our story is coming soon.');
+$('storyBtn').onclick=async()=>{
+  const owner=session?.user.id,cid=circleId;
+  if(!owner||!cid)return;
+  const {data,error}=await sb.from('photos').select('id,path,kind,storage_provider').eq('circle_id',cid).eq('kind','video').eq('storage_provider','google_drive').eq('taken_on','2026-12-21').eq('name','Anniversary.mp4').order('added_at',{ascending:false}).limit(1).maybeSingle();
+  if(session?.user.id!==owner||circleId!==cid)return;
+  if(error||!data){alert(error?'Unable to load our story.':'Our story is coming soon.');return;}
+  openLB(data.id,{id:data.id,path:data.path,type:data.kind,provider:data.storage_provider});
+};
 
 // ═══ 5) draw the screen ═══
 function render(){
@@ -420,7 +432,7 @@ function render(){
     const noteHTML=notes[k]
       ?`<div class="note-box"><p>${esc(notes[k])}</p><button class="edit" data-edit="${k}">Edit note</button></div>`
       :`<button class="edit add" data-edit="${k}">+ Add a note</button>`;
-    const tiles=list.length?`<div class="grid">`+list.map(i=>i.provider==='google_drive'?`<button class="tile" style="border:0;color:var(--muted);font:inherit;font-size:.75rem" data-id="${i.id}" data-drive-tile>Loading photo…</button>`:i.type==='video'
+    const tiles=list.length?`<div class="grid">`+list.map(i=>i.provider==='google_drive'&&i.type==='video'?`<button class="tile" data-id="${i.id}">▶ Video</button>`:i.provider==='google_drive'?`<button class="tile" style="border:0;color:var(--muted);font:inherit;font-size:.75rem" data-id="${i.id}" data-drive-tile>Loading photo…</button>`:i.type==='video'
       ?`<div class="tile vid" data-id="${i.id}"><video src="${urls[i.path]||''}#t=0.1" preload="metadata" muted playsinline></video><span>▶</span></div>`
       :`<img class="tile" loading="lazy" data-id="${i.id}" src="${urls[i.thumb||i.path]||''}">`).join('')+`</div>`:'';
     const count=list.length?`<span>${list.length} item${list.length>1?'s':''}</span>`:'';
@@ -446,18 +458,18 @@ $('gallery').onclick=e=>{
 };
 
 // ═══ 7) lightbox (full-size picture) ═══
-async function openLB(id){
-  const i=items.find(x=>x.id===id);if(!i)return;
+async function openLB(id,selected=null){
+  const i=selected||items.find(x=>x.id===id);if(!i)return;
   closeLB();const generation=lightboxGeneration;
   openId=id;$('lbMedia').textContent='Loading…';$('lbMedia').style.color='white';$('lb').classList.add('open');
   $('lbDel').disabled=i.provider==='google_drive';
   try{
     let u;
-    if(i.provider==='google_drive')u=await driveImage(id);
+    if(i.provider==='google_drive')u=i.type==='video'?(await videoCall('google-drive-video-view',{photo_id:id})).playback_url:await driveImage(id);
     else{const {data,error}=await sb.storage.from(BUCKET).createSignedUrl(i.path,3600);if(error)throw error;u=data?.signedUrl;}
-    if(generation!==lightboxGeneration){if(i.provider==='google_drive'&&u)URL.revokeObjectURL(u);return}
+    if(generation!==lightboxGeneration){if(i.provider==='google_drive'&&i.type!=='video'&&u)URL.revokeObjectURL(u);return}
     if(!u)throw new Error('Photo unavailable');
-    if(i.provider==='google_drive')lightboxUrl=u;
+    if(i.provider==='google_drive'&&i.type!=='video')lightboxUrl=u;
     const el=document.createElement(i.type==='video'?'video':'img');el.className='media';el.src=u;
     if(i.type==='video'){el.controls=true;el.autoplay=true;el.playsInline=true;}
     el.onerror=()=>{if(generation===lightboxGeneration)$('lbMedia').textContent='Cannot display this media.'};
@@ -567,6 +579,46 @@ async function uploadDrivePhoto(blob,date,name){
   throw new Error(result.error||`Upload rejected (${response.status}).`);
 }
 
+async function videoCall(fn,payload){
+  const {data,error}=await sb.auth.getSession();
+  if(error||!data.session)throw new Error('Please sign in again.');
+  const form=payload instanceof FormData;
+  const headers={Authorization:`Bearer ${data.session.access_token}`,apikey:SUPABASE_KEY};
+  if(!form)headers['Content-Type']='application/json';
+  const r=await fetch(`${SUPABASE_URL}/functions/v1/${fn}`,{method:'POST',headers,body:form?payload:JSON.stringify(payload),cache:'no-store'});
+  const result=await r.json();
+  if(!r.ok||!result.success)throw new Error(result.error||`Request failed (${r.status})`);
+  return result;
+}
+async function uploadDriveVideo(file,date){
+  if(file.type!=='video/mp4'||!file.size||file.size>5*1024**3)throw new Error('Choose an MP4 video up to 5 GiB.');
+  const fn='google-drive-video-upload',owner=session?.user.id,cid=circleId;
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.slice(0,65536).arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('');
+  const key='interlude-upload:'+JSON.stringify([owner,cid,file.name,file.size,file.lastModified,date,hash]);
+  const call=payload=>{if(session?.user.id!==owner||circleId!==cid)throw new Error('Account changed');return videoCall(fn,payload)};
+  let id=localStorage.getItem(key),state;
+  if(id==='pending')throw new Error('Initialization outcome unknown. Check upload sessions before retrying.');
+  if(id)state=await call({action:'status',upload_id:id});
+  else{
+    localStorage.setItem(key,'pending');
+    state=await call({action:'init',name:file.name,date,mime_type:file.type,size:file.size});
+    id=state.upload_id;if(!id)throw new Error('Upload ID missing');localStorage.setItem(key,id);
+  }
+  const step=5*1024**2;let stalls=0;
+  while(state.status!=='completed'&&state.uploaded_bytes<file.size){
+    const offset=state.uploaded_bytes;
+    if(!Number.isSafeInteger(offset)||offset<0)throw new Error('Invalid upload progress');
+    $('status').textContent=`Uploading video… ${Math.floor(offset/file.size*100)}%`;
+    const form=new FormData();form.append('action','chunk');form.append('upload_id',id);form.append('offset',String(offset));form.append('chunk',file.slice(offset,offset+step),'chunk.mp4');
+    try{state=await call(form)}catch(e){state=await call({action:'status',upload_id:id})}
+    if(state.uploaded_bytes<=offset){if(++stalls>=3)throw new Error('Upload stalled. Reselect the same file and date to resume.')}else stalls=0;
+  }
+  $('status').textContent='Registering video…';
+  if(state.status!=='completed')state=await call({action:'finalize',upload_id:id});
+  if(state.status!=='completed'||!state.photo_id)throw new Error('Registration not confirmed. Reselect the same file and date.');
+  localStorage.removeItem(key);return state.photo_id;
+}
+
 $('save').onclick=async()=>{
   const text=$('noteIn').value.trim(),ov=$('dateIn').value;
 
@@ -587,7 +639,7 @@ $('save').onclick=async()=>{
       const d=ov?new Date(ov+'T12:00:00'):await photoDate(f);
       const date=key(d);
       if(vid){
-        await uploadOne(f,null,date,'video',f.name,null);
+        await uploadDriveVideo(f,date);
       }else{
         // Preserve original bytes, MIME type and filename on Drive.
         await uploadDrivePhoto(f,date,f.name);
